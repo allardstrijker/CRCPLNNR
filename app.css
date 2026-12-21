@@ -259,3 +259,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 .full-prompt-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#f4f7f8;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:.84rem}
 .generate-panel>.actions{margin-top:0}
 .generate-panel>.product-prompt-disclosure{margin:10px 0}
+.dependency-list{display:grid;gap:8px}
+.dependency-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;flex-wrap:wrap}
+.dependency-row p{margin:3px 0 0}
+.dependency-row .btn{min-height:44px}
+@media(max-width:600px){.dependency-row .btn{width:100%}}

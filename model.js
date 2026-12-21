@@ -1,5 +1,5 @@
-import {safeSourceUrl,onlineRecord,sourceStatus} from './sources.js?v=11';
-import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=11';
+import {safeSourceUrl,onlineRecord,sourceStatus} from './sources.js?v=12';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=12';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -26,7 +26,7 @@ export function validateProject(raw){
  for(const prod of raw.products){if(!prod||typeof prod.id!=='string'||typeof prod.type!=='string'||typeof prod.title!=='string'||typeof prod.markdown!=='string')throw Error('Een product in het bestand heeft een ongeldig formaat.')}
  const validPhases=phases.map(x=>x.id);const planned={};
  if(raw.planned&&typeof raw.planned==='object')for(const [id,items] of Object.entries(raw.planned)){if(validPhases.includes(id)&&Array.isArray(items))planned[id]=items.filter(x=>catalog[id]?.some(p=>p.id===x));}
- return {...raw,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'start',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources.filter(s=>s&&typeof s.id==='string'&&typeof s.title==='string'):[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]};
+ return migrateProductInputs({...raw,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'start',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources.filter(s=>s&&typeof s.id==='string'&&typeof s.title==='string'):[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]});
 }
 export function migrateLegacy(raw){
  if(raw.schemaVersion!==1||typeof raw.id!=='string'||!raw.id||!clean(raw.title)||!Array.isArray(raw.records))throw Error('Dit oudere project kan niet worden geopend.');
@@ -105,6 +105,12 @@ function hasSourcePath(project,entry,goal,visited=new Set()){
  if(key===goal)return true;
  if(visited.has(key))return false;
  visited.add(key);
+ const item=catalog[entry.phase]?.find(p=>p.id===entry.catalogId);
+ if(item)for(const d of dependencyResults(project,entry.phase,item)){
+  if(d.phase+':'+d.id===goal)return true;
+  const next=sourceEntries(project).find(s=>s.ref===d.ref);
+  if(next&&hasSourcePath(project,next,goal,visited))return true;
+ }
  for(const ref of getProductSources(project,entry.phase,entry.catalogId)){
   const next=sourceEntries(project).find(s=>s.ref===ref);
   if(next&&hasSourcePath(project,next,goal,visited))return true;
@@ -144,10 +150,26 @@ export function saveProduct(project,type,title,markdown){
  const product={id:old?.id||uid(),type,phase:'start',title,markdown,status:'concept',updatedAt:now()};
  return {...project,products:[...project.products.filter(x=>x.type!==type),product],updatedAt:now()};
 }
-// Inputs are saved per phase. Earlier matching information can be edited locally
-// without changing the source phase or applying it to unrelated project contexts.
-const inputGroup = key => ['Landelijke doelen','Strategische thema’s','Opleidingsdoelen','Cursusdoelen','Cursusnaam','Leerjaar','Toetsbeleid','Relevante bronnen','Bronnenregister','Toetsvorm','Toetsplan','Toetsmatrijs','Lesdoelen','Onderwerpen','Beginsituatie','KVA'].includes(key);
+// Context fields remain distinct from product results. Product dependencies
+// always read the current canonical product, even across phases.
+const inputGroup = key => ['Cursusnaam','Leerjaar','Toetsbeleid','Beginsituatie','Doelgroep','Doelgroep en niveau','Omvang','Cohort','Cohort of geldigheidsjaar','Tijd en middelen'].includes(key);
+export function canonicalProduct(project,id){
+ const location=productLocation(id);if(!location)return null;
+ return project.products.find(p=>p.type==='phase-product'&&p.phase===location.phase&&p.catalogId===id)||null;
+}
+export function dependencyResults(project,phase,item){
+ return requiredProductIds(phase,item).map(id=>{
+  const location=productLocation(id),product=canonicalProduct(project,id);
+  return {id,phase:location.phase,title:productName(location.item,project.sector),value:clean(product?.result),ref:product?'product:'+product.id:null};
+ });
+}
 export function requirementValue(project,phase,key){
+ const dependency=Object.hasOwn(productRequirements,key)?productRequirements[key]:null;
+ if(dependency){
+  const available=dependency.ids.map(id=>({location:productLocation(id),product:canonicalProduct(project,id)})).filter(({location,product})=>location&&phaseIndex(location.phase)<=phaseIndex(phase)&&clean(product?.result));
+  return {value:available.map(({product})=>product.result).join('\n\n'),from:available.length?available[0].location.phase:null};
+ }
+ if(sourceRequirements.has(key))return {value:project.sources.map(s=>s.title).join('\n'),from:project.sources.length?'start':null};
  const saved=project.context?.phaseInputs||{};
  const own=saved[phase];
  if(own&&Object.hasOwn(own,key)&&typeof own[key]==='string')return {value:own[key],from:phase};
@@ -158,26 +180,78 @@ export function requirementValue(project,phase,key){
    if(typeof value==='string'&&value.trim())return {value,from:previous.id};
   }
  }
- const matchingProductId={'Landelijke doelen':'landelijke-doelen','Opleidingsdoelen':'opleidingsdoelen','Cursusdoelen':'cursusdoelen','Strategische thema’s':'themas','Toetsplan':'toetsplan','Toetsvorm':'toetsvorm','Toetsmatrijs':'toetsmatrijs','Lesdoelen':'lesdoelen','Leerlijnen':'leerlijnen','Onderwerpen':'onderwerpen'}[key];
- if(matchingProductId){
-  const prod=project.products.find(x=>x.catalogId===matchingProductId&&typeof x.result==='string'&&x.result.trim()&&phases.findIndex(y=>y.id===x.phase)<=phases.findIndex(y=>y.id===phase));
-  if(prod)return {value:prod.result,from:prod.phase};
- }
- if(['Bronnenregister','Relevante bronnen'].includes(key)&&project.sources.length)return {value:project.sources.map(s=>s.title+(s.url?' | '+s.url:'')).join('\n'),from:'start'};
  if(key==='Ontwerpvraag'&&clean(project.context?.designQuestion))return {value:project.context.designQuestion,from:'start'};
  return {value:'',from:null};
 }
 export function setRequirement(project,phase,key,value){
  if(!catalog[phase]?.some(x=>x.requirements.includes(key)))throw Error('Onbekende informatievereiste.');
+ const dependency=Object.hasOwn(productRequirements,key)?productRequirements[key]:null;
+ if(dependency){
+  if(dependency.ids.length!==1)throw Error('Vul de afzonderlijke producten in.');
+  const id=dependency.ids[0],location=productLocation(id);
+  if(phaseIndex(location.phase)>phaseIndex(phase))throw Error('Dit product hoort bij een volgende fase.');
+  return savePhaseProduct(project,location.phase,id,String(value));
+ }
+ if(sourceRequirements.has(key))throw Error('Voeg de informatie toe bij Bronnen.');
  const inputs=project.context?.phaseInputs||{};
  return {...project,context:{...project.context,phaseInputs:{...inputs,[phase]:{...inputs[phase],[key]:String(value)}}},updatedAt:now()};
 }
 export function requirementSections(phase,selected){
  const options=catalog[phase]||[], chosen=options.filter(p=>selected.includes(p.id));
- const common=new Set(['Doelgroep en niveau','Landelijke doelen','Strategische thema’s','Opleidingsdoelen','Cursusdoelen','Cursusnaam','Leerjaar','Toetsbeleid','Cohort of geldigheidsjaar','Doelgroep','Omvang','Lesdoelen','Voorkennis','Tijd en middelen','Relevante bronnen','Bronnenregister']);
- const all=[...new Set(chosen.flatMap(p=>p.requirements))];
- const general=all.filter(key=>common.has(key)||options.filter(p=>p.requirements.includes(key)).length>1);
- return {general,products:chosen.map(product=>({...product,specific:product.requirements.filter(key=>!general.includes(key))}))};
+ const common=new Set(['Doelgroep en niveau','Cursusnaam','Leerjaar','Toetsbeleid','Cohort of geldigheidsjaar','Doelgroep','Omvang','Voorkennis','Tijd en middelen']);
+ const all=[...new Set(chosen.flatMap(inputRequirements))];
+ const general=all.filter(key=>common.has(key)||options.filter(p=>inputRequirements(p).includes(key)).length>1);
+ return {general,products:chosen.map(product=>({...product,requirements:inputRequirements(product),specific:inputRequirements(product).filter(key=>!general.includes(key)),dependencies:productDependencies(phase,product)}))};
+}
+// On import/open, migrate old duplicate inputs once. Unambiguous text can seed
+// an empty canonical product. Never replace an existing product or guess how
+// a combined field should be split; retain different values as project sources.
+export function migrateProductInputs(project){
+ if(!sectors[project.sector])return project;
+ const inputs=project.context?.phaseInputs||{},retained={},legacy=[],groups=new Map();
+ for(const [phase,fields] of Object.entries(inputs)){
+  if(!fields||typeof fields!=='object')continue;
+  retained[phase]={};
+  for(const [key,value] of Object.entries(fields)){
+   const dependency=Object.hasOwn(productRequirements,key)?productRequirements[key]:null,isSource=sourceRequirements.has(key);
+   if(!dependency&&!isSource){retained[phase][key]=value;continue;}
+   if(!clean(value))continue;
+   const record={phase,key,value:String(value)};
+   legacy.push(record);
+   if(dependency?.ids.length===1){
+    const id=dependency.ids[0];
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(record);
+   }
+  }
+ }
+ if(!legacy.length)return project;
+ let next={...project,context:{...project.context,phaseInputs:retained,legacyProductInputs:[...(Array.isArray(project.context?.legacyProductInputs)?project.context.legacyProductInputs:[]),...legacy]}};
+ const consumed=new Set();
+ for(const [id,records] of groups){
+  const location=productLocation(id),existing=canonicalProduct(next,id);
+  const values=[...new Set(records.map(r=>r.value.trim()))];
+  if(!clean(existing?.result)&&values.length===1){
+   next=savePhaseProduct(next,location.phase,id,records[0].value);
+   next={...next,planned:{...next.planned,[location.phase]:[...new Set([...(next.planned[location.phase]||[]),id])]}};
+   records.forEach(r=>consumed.add(r));
+  }else if(clean(existing?.result)){
+   records.filter(r=>r.value.trim()===existing.result.trim()).forEach(r=>consumed.add(r));
+  }
+ }
+ for(const r of legacy){
+  if(consumed.has(r))continue;
+  const title='Overgenomen invoer: '+requirementName(r.key,project.sector)+' ('+phaseName(r.phase,project.sector)+')';
+  if(next.sources.some(s=>s.title===title&&s.content===r.value))continue;
+  const singleUrl=safeSourceUrl(r.value.trim()),isUrl=Boolean(singleUrl)&&!/[\s]/.test(r.value.trim());
+  next=saveSource(next,r.phase,{title,url:isUrl?singleUrl:'',content:isUrl?'':r.value,note:'Eerdere invoer; controleer en gebruik als bron. Bestaande productresultaten zijn niet gewijzigd.',autoRead:false});
+  const ref='source:'+next.sources.at(-1).id;
+  if(sourceRequirements.has(r.key))for(const item of catalog[r.phase]||[]){
+   if(!item.requirements.includes(r.key))continue;
+   next=setProductSources(next,r.phase,item.id,[...getProductSources(next,r.phase,item.id),ref]);
+  }
+ }
+ return next;
 }
 export function productMarkdown(project,phase,item,result){
  const text=String(result??'').trim();

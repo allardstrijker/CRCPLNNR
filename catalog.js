@@ -32,5 +32,67 @@ export const catalog = {
 export function phaseName(id,sector){return id==='opleiding'?sectors[sector]?.programme||'Opleiding':id==='cursus'?sectors[sector]?.course||'Cursus':phases.find(x=>x.id===id)?.name||id}
 export const productName=(product,sector)=>product.sectorNames?.[sector]||product.name;
 export function requirementName(requirement,sector){
- const s=sectors[sector];return requirement.replaceAll('Bronnenregister','Bronnen').replaceAll('Opleidingsdoelen',sector==='po'?'Leerlijndoelen':sector==='vo'?'Vakdoelen':'Opleidingsdoelen').replaceAll('opleidingsdoelen',sector==='po'?'leerlijndoelen':sector==='vo'?'vakdoelen':'opleidingsdoelen').replaceAll('Cursusdoelen',s.course+'doelen').replaceAll('cursusdoelen',s.course.toLowerCase()+'doelen').replaceAll('Cursusnaam',s.course+'naam').replaceAll('cursusdoel',s.course.toLowerCase()+'doel');
+ const s=sectors[sector];return requirement.replaceAll('Vakinhoud en bronnen','Vakinhoud').replaceAll('Feedback','Ontvangen feedback').replaceAll('Bronnenregister','Bronnen').replaceAll('Opleidingsdoelen',sector==='po'?'Leerlijndoelen':sector==='vo'?'Vakdoelen':'Opleidingsdoelen').replaceAll('opleidingsdoelen',sector==='po'?'leerlijndoelen':sector==='vo'?'vakdoelen':'opleidingsdoelen').replaceAll('Cursusdoelen',s.course+'doelen').replaceAll('cursusdoelen',s.course.toLowerCase()+'doelen').replaceAll('Cursusnaam',s.course+'naam').replaceAll('cursusdoel',s.course.toLowerCase()+'doel');
 }
+
+// Product names and aliases resolve to one canonical result, never to a second
+// free-text input. "any" dependencies accept any available product in the group.
+const dep=(ids,mode='all',optional=false)=>({ids,mode,optional});
+const goalIds=['landelijke-doelen','opleidingsdoelen','cursusdoelen','lesdoelen','persoonlijke-doelen'];
+export const productRequirements={
+ 'Geselecteerde kaders':dep(['internationale-kaders']),
+ 'Landelijke kaders':dep(['landelijke-kaders']),
+ 'Landelijke doelen':dep(['landelijke-doelen']),
+ 'Strategische thema’s':dep(['themas']),
+ 'Visie':dep(['visie']),
+ 'Missie':dep(['missie']),
+ 'Visie en missie':dep(['visie','missie']),
+ 'Onderwijsvisie':dep(['visie']),
+ 'Onderwerpen':dep(['onderwerpen']),
+ 'Subonderwerpen':dep(['subonderwerpen']),
+ 'Onderwerpen en subonderwerpen':dep(['onderwerpen','subonderwerpen']),
+ 'Opleidingsdoelen':dep(['opleidingsdoelen']),
+ 'Programma':dep(['programma']),
+ 'Bestaande regeling':dep(['regeling']),
+ 'Cursusdoelen':dep(['cursusdoelen']),
+ 'Bestaande cursusdoelen':dep(['cursusdoelen']),
+ 'KVA':dep(['kva']),
+ 'Toetsvorm':dep(['toetsvorm']),
+ 'Toetsmatrijs':dep(['toetsmatrijs']),
+ 'Toets':dep(['toets']),
+ 'Toetsplan':dep(['toetsplan']),
+ 'Toetsplan indien beschikbaar':dep(['toetsplan'],'all',true),
+ 'Toetsinstrumenten':dep(['toets','beoordeling','toetsmatrijs'],'any'),
+ 'Cursusdoelen of opleidingsdoelen':dep(['cursusdoelen','opleidingsdoelen'],'any'),
+ 'Lesdoelen':dep(['lesdoelen']),
+ 'Lesdoel':dep(['lesdoelen']),
+ 'Lesdoel of cursusdoel':dep(['lesdoelen','cursusdoelen'],'any'),
+ 'Leeractiviteit':dep(['leeractiviteiten']),
+ 'Leeractiviteiten':dep(['leeractiviteiten']),
+ 'Lesplan':dep(['lesplan']),
+ 'Gekozen werkvorm':dep(['vergelijking']),
+ 'Bovenliggende doelen':dep(goalIds.slice(0,4),'any'),
+ 'Persoonlijke doelen':dep(['persoonlijke-doelen']),
+ 'Leerroute':dep(['leerroute']),
+ 'Doelenregister':dep(goalIds,'any'),
+ 'Doelen':dep(goalIds,'any'),
+ 'Toetsdossier':dep(['toetsdossier']),
+ 'Leerlijnen':dep(['leerlijnen'])
+};
+export const sourceRequirements=new Set(['Relevante bronnen','Relevante landelijke bronnen','Officiële doeltekst en bron','Instellingsdocumenten','Beleidsdocumenten','Bronpassages','Beschikbare producten','Bronmateriaal','Bronnenregister','Bewijsstukken','Ontwerp','Toekomstbeeld','Organisatiedoel']);
+export function productLocation(id){
+ for(const [phase,items] of Object.entries(catalog)){
+  const item=items.find(p=>p.id===id);if(item)return {phase,item};
+ }
+ return null;
+}
+export function inputRequirements(item){return item.requirements.filter(key=>!Object.hasOwn(productRequirements,key)&&!sourceRequirements.has(key));}
+export function productDependencies(phase,item){
+ const current=phases.findIndex(p=>p.id===phase);
+ return item.requirements.flatMap(key=>{
+  const group=productRequirements[key];if(!group)return [];
+  const ids=group.ids.filter(id=>id!==item.id&&phases.findIndex(p=>p.id===productLocation(id)?.phase)<=current);
+  return ids.length?[{key,ids,mode:group.mode,optional:group.optional}]:[];
+ });
+}
+export function requiredProductIds(phase,item){return [...new Set(productDependencies(phase,item).flatMap(d=>d.ids))];}

@@ -13,33 +13,35 @@ import {requirementSections,requirementValue,setRequirement,savePhaseProduct,ref
 test('concrete product selection presents common and specific requirements only for selected products',()=>{
  const empty=requirementSections('cursus',[]);assert.deepEqual(empty,{general:[],products:[]});
  const result=requirementSections('cursus',['toetsplan','toetsmatrijs']);
- assert.ok(result.general.includes('Cursusdoelen'));
- assert.ok(result.general.includes('Toetsvorm'));
+ assert.ok(!result.general.includes('Cursusdoelen'));
+ assert.ok(!result.general.includes('Toetsvorm'));
+ assert.ok(result.products.find(p=>p.id==='toetsplan').dependencies.some(d=>d.ids.includes('cursusdoelen')));
  assert.ok(result.products.find(p=>p.id==='toetsmatrijs').specific.includes('Niveau en weging'));
  assert.ok(!result.general.includes('Aantal lessen'));
  assert.equal(new Set(result.general).size,result.general.length);
 });
-test('information is reused from earlier phase, local phase overrides do not change source',()=>{
+test('product requirements use the same canonical result in every phase',()=>{
  let p=createProject('hbo','Voorbeeld',2027);
  p=setRequirement(p,'opleiding','Landelijke doelen','Landelijke doelen tekst');
  p=setRequirement(p,'opleiding','Opleidingsdoelen','Doel A');
  assert.deepEqual(requirementValue(p,'cursus','Opleidingsdoelen'),{value:'Doel A',from:'opleiding'});
  p=setRequirement(p,'cursus','Opleidingsdoelen','Doel B');
  assert.equal(requirementValue(p,'cursus','Opleidingsdoelen').value,'Doel B');
- assert.equal(requirementValue(p,'opleiding','Opleidingsdoelen').value,'Doel A');
+ assert.equal(requirementValue(p,'opleiding','Opleidingsdoelen').value,'Doel B');
+ assert.equal(p.products.filter(x=>x.catalogId==='opleidingsdoelen').length,1);
 });
 test('concrete Markdown exports contain product only; project information and results are retained',()=>{
  let p=createProject('hbo','Voorbeeld',2027);
  p=setPlan(p,'cursus',['toetsplan']);
  p=setRequirement(p,'cursus','Cursusdoelen','Doel A');
  p=savePhaseProduct(p,'cursus','toetsplan','Mijn concept');
- assert.match(p.products[0].markdown,/Mijn concept/);
- assert.doesNotMatch(p.products[0].markdown,/Doel A/);assert.equal(requirementValue(p,'cursus','Cursusdoelen').value,'Doel A');
+ assert.match(p.products.find(x=>x.catalogId==='toetsplan').markdown,/Mijn concept/);
+ assert.doesNotMatch(p.products.find(x=>x.catalogId==='toetsplan').markdown,/Doel A/);assert.equal(requirementValue(p,'cursus','Cursusdoelen').value,'Doel A');
  p=refreshPhaseProducts(setRequirement(p,'cursus','Cursusdoelen','Doel B'));
- assert.doesNotMatch(p.products[0].markdown,/Doel B/);assert.equal(requirementValue(p,'cursus','Cursusdoelen').value,'Doel B');
+ assert.doesNotMatch(p.products.find(x=>x.catalogId==='toetsplan').markdown,/Doel B/);assert.equal(requirementValue(p,'cursus','Cursusdoelen').value,'Doel B');
  p=setPlan(p,'cursus',[]);
- assert.equal(p.products[0].result,'Mijn concept');
- assert.equal(validateProject(JSON.parse(JSON.stringify(p))).products[0].result,'Mijn concept');
+ assert.equal(p.products.find(x=>x.catalogId==='toetsplan').result,'Mijn concept');
+ assert.equal(validateProject(JSON.parse(JSON.stringify(p))).products.find(x=>x.catalogId==='toetsplan').result,'Mijn concept');
 });
 test('earlier concrete products provide reusable source text',()=>{
  let p=createProject('hbo','Voorbeeld',2027);

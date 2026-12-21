@@ -138,6 +138,28 @@
               "type": "string"
             }
           }
+        },
+        "legacyProductInputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "phase",
+              "key",
+              "value"
+            ],
+            "properties": {
+              "phase": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
