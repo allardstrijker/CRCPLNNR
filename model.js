@@ -1,4 +1,4 @@
-import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=9';
+import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=10';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -128,7 +128,7 @@ function sourceEntryMarkdown(project,entry){
 }
 export function sourceMarkdown(project){
  const entries=sourceEntries(project);
- return '# Bronnenregister\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n'+
+ return '# Bronnen\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n'+
  (entries.length?entries.map(s=>sourceEntryMarkdown(project,s)).join('\n'):'Nog geen bronnen toegevoegd.\n');
 }
 export function saveProduct(project,type,title,markdown){
@@ -173,10 +173,10 @@ export function requirementSections(phase,selected){
  return {general,products:chosen.map(product=>({...product,specific:product.requirements.filter(key=>!general.includes(key))}))};
 }
 export function productMarkdown(project,phase,item,result){
- const info=item.requirements.map(key=>{const {value}=requirementValue(project,phase,key);return '**'+requirementName(key,project.sector)+':**\n\n'+(value.trim()||'Nog niet ingevuld.');}).join('\n\n');
- const chosen=selectedSourceEntries(project,phase,item.id);
- const used=chosen.length?'\n## Gebruikte bronnen\n\n'+chosen.map(s=>sourceEntryMarkdown(project,s)).join('\n'):'';
- return '# '+productName(item,project.sector)+'\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n## Vereiste informatie\n\n'+info+used+'\n\n## Resultaat\n\n'+(result.trim()||'Nog niet uitgewerkt.')+'\n';
+ const text=String(result??'').trim();
+ const title=productName(item,project.sector);
+ // Markdown export is the publishable product. Fields, sources and warnings are kept in JSON.
+ return (text.startsWith('# ')?text:'# '+title+(text?'\n\n'+text:''))+'\n';
 }
 export function savePhaseProduct(project,phase,itemId,result){
  const item=catalog[phase]?.find(x=>x.id===itemId);

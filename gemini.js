@@ -2,10 +2,18 @@
 export const KEY_STORAGE='crcplnnr.gemini.key.v1';
 export const MODEL_STORAGE='crcplnnr.gemini.model.v1';
 export const MODELS=[
- {id:'gemini-3.5-flash-lite',label:'Gemini 3.5 Flash Lite'},
- {id:'gemini-3.8-flash',label:'Gemini 3.8 Flash'}
+ {id:'gemini-3.5-flash-lite',label:'Snel'},
+ {id:'gemini-3.8-flash',label:'Uitgebreid'}
 ];
 export const DEFAULT_MODEL=MODELS[0].id;
+export const RESULT_SCHEMA={
+ type:'object',properties:{
+  product:{type:'string',description:'Het direct bruikbare product zelf in Markdown, zonder processtatus, waarschuwingen of hoofdtitel.'},
+  onderbouwing:{type:'string',description:'Inhoudelijke onderbouwing in Markdown met APA 7 verwijzingen; zonder metagegevens.'},
+  referenties:{type:'string',description:'Alfabetische APA 7 literatuurlijst in Markdown, alleen werkelijk gebruikte bronnen.'},
+  waarschuwingen:{type:'array',items:{type:'string'},description:'Alle waarschuwingen, ontbrekende informatie en niet gelezen online bronnen, buiten het product.'}
+ },required:['product','onderbouwing','referenties','waarschuwingen']
+};
 const BASE='https://generativelanguage.googleapis.com/v1beta';
 export function readGeminiSettings(storage){
  try{
@@ -14,8 +22,8 @@ export function readGeminiSettings(storage){
  }catch{return {key:'',model:DEFAULT_MODEL};}
 }
 export function saveGeminiSettings(storage,key,model){
- if(!MODELS.some(m=>m.id===model))throw Error('Kies een geldig Gemini model.');
- if(typeof key!=='string'||!key.trim())throw Error('Vul je eigen Gemini API sleutel in.');
+ if(!MODELS.some(m=>m.id===model))throw Error('Kies een geldig model.');
+ if(typeof key!=='string'||!key.trim())throw Error('Vul je eigen API sleutel in.');
  if(/\s/.test(key.trim()))throw Error('De sleutel bevat spaties. Kopieer de sleutel opnieuw.');
  // Store separately from the project library. No automatic transfer to other origins.
  storage.setItem(MODEL_STORAGE,model);
@@ -24,31 +32,34 @@ export function saveGeminiSettings(storage,key,model){
 }
 export function removeGeminiKey(storage){storage.removeItem(KEY_STORAGE);}
 function errorForStatus(status){
- if(status===400)return 'Gemini heeft de aanvraag afgewezen. Controleer model, sleutel en omvang van de invoer.';
- if(status===401||status===403)return 'Gemini accepteert de sleutel niet of geeft geen toegang. Controleer sleutel en rechten in Google AI Studio.';
- if(status===404)return 'Het gekozen Gemini model is niet beschikbaar voor deze sleutel. Kies een ander model.';
- if(status===429)return 'De Gemini limiet of het quotum is bereikt. Controleer je gebruik en probeer later opnieuw.';
- if(status>=500)return 'Gemini is tijdelijk niet beschikbaar. Probeer later opnieuw.';
- return 'Gemini kon de aanvraag niet verwerken (HTTP '+status+').';
+ if(status===400)return 'De aanvraag is afgewezen. Controleer model, sleutel en omvang van de invoer.';
+ if(status===401||status===403)return 'De API accepteert de sleutel niet of geeft geen toegang. Controleer sleutel en rechten in Google AI Studio.';
+ if(status===404)return 'Het gekozen model is niet beschikbaar voor deze sleutel. Kies een ander model.';
+ if(status===429)return 'De gebruikslimiet of het quotum is bereikt. Controleer je gebruik en probeer later opnieuw.';
+ if(status>=500)return 'De AI dienst is tijdelijk niet beschikbaar. Probeer later opnieuw.';
+ return 'De AI dienst kon de aanvraag niet verwerken (HTTP '+status+').';
 }
 export async function generateWithGemini({key,model,prompt,systemInstruction,signal,fetcher=globalThis.fetch}){
- if(!key?.trim())throw Error('Vul eerst je Gemini API sleutel in.');
- if(!MODELS.some(m=>m.id===model))throw Error('Kies een geldig Gemini model.');
+ if(!key?.trim())throw Error('Vul eerst je API sleutel in.');
+ if(!MODELS.some(m=>m.id===model))throw Error('Kies een geldig model.');
  if(!prompt?.trim())throw Error('De prompt is leeg.');
  let response;
  try{
   response=await fetcher(BASE+'/models/'+encodeURIComponent(model)+':generateContent',{
    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
    credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal,
-   body:JSON.stringify({systemInstruction:{parts:[{text:systemInstruction}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:16384}})
+   body:JSON.stringify({systemInstruction:{parts:[{text:systemInstruction}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:16384,responseMimeType:'application/json',responseJsonSchema:RESULT_SCHEMA}})
   });
- }catch(err){if(err?.name==='AbortError')throw err;throw Error('Geen verbinding met Gemini. Controleer de netwerkverbinding en of de browser Google AI Studio kan bereiken.');}
+ }catch(err){if(err?.name==='AbortError')throw err;throw Error('Geen verbinding met de AI dienst. Controleer de netwerkverbinding en of de browser Google AI Studio kan bereiken.');}
  if(!response.ok)throw Error(errorForStatus(response.status));
- let json;try{json=await response.json();}catch{throw Error('Gemini gaf geen leesbaar antwoord.');}
+ let json;try{json=await response.json();}catch{throw Error('De AI dienst gaf geen leesbaar antwoord.');}
  const candidate=json.candidates?.[0];
  const text=candidate?.content?.parts?.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('\n').trim();
- if(!text)throw Error('Gemini gaf geen tekst terug. Mogelijk is de aanvraag geblokkeerd; controleer de prompt.');
+ if(!text)throw Error('De AI dienst gaf geen tekst terug. Mogelijk is de aanvraag geblokkeerd; controleer de prompt.');
  const reason=candidate.finishReason||'';
- if(reason&&reason!=='STOP'&&reason!=='MAX_TOKENS')throw Error('Gemini heeft geen volledig bruikbaar antwoord geleverd. Controleer de prompt.');
- return {text,partial:reason==='MAX_TOKENS'};
+ if(reason&&reason!=='STOP'&&reason!=='MAX_TOKENS')throw Error('De AI dienst heeft geen volledig bruikbaar antwoord geleverd. Controleer de prompt.');
+ let result;
+ try{result=JSON.parse(text);}catch{throw Error(reason==='MAX_TOKENS'?'De uitvoerlimiet is bereikt. Vraag een kortere uitwerking; het vorige resultaat blijft behouden.':'Het antwoord kon niet veilig worden gescheiden in product, onderbouwing en waarschuwingen. Probeer opnieuw.');}
+ if(!result||!['product','onderbouwing','referenties'].every(k=>typeof result[k]==='string')||!Array.isArray(result.waarschuwingen)||!result.product.trim())throw Error('De productinhoud ontbreekt of het antwoord heeft een onjuist format. Het vorige resultaat blijft behouden.');
+ return {...result,waarschuwingen:result.waarschuwingen.filter(v=>typeof v==='string'&&v.trim()),partial:reason==='MAX_TOKENS'};
 }

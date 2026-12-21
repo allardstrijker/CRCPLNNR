@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {catalog,sectors} from '../catalog.js';
 import {createProject,setRequirement,saveSource,setProductSources,savePhaseProduct,sourceEntries,availableProductSources,validateProject} from '../model.js';
-import {defaultInstructions,buildProductPrompt,promptProductIds,savePrompt,promptOverride,SYSTEM_INSTRUCTION} from '../prompts.js';
+import {defaultInstructions,buildProductPrompt,promptProductIds,savePrompt,promptOverride,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from '../prompts.js';
 import {KEY_STORAGE,MODEL_STORAGE,DEFAULT_MODEL,readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini} from '../gemini.js';
 
 test('every one of 54 products has a concrete sector-specific prompt, without illustrative project content',()=>{
@@ -62,16 +62,53 @@ test('Gemini REST transport uses header auth, text only and no key in URL or bod
   assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/'+DEFAULT_MODEL+':generateContent');
   assert.equal(request.headers['x-goog-api-key'],key);
   assert.ok(!url.includes(key));assert.ok(!request.body.includes(key));assert.equal(request.credentials,'omit');
-  assert.equal(JSON.parse(request.body).contents[0].parts[0].text,'Productprompt');
-  return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'Internal'},{text:'# Product'},{text:'Inhoud'}]}}]})};
+  assert.equal(JSON.parse(request.body).contents[0].parts[0].text,'Productprompt');assert.equal(JSON.parse(request.body).generationConfig.responseMimeType,'application/json');
+  return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'Internal'},{text:JSON.stringify({product:'Inhoud',onderbouwing:'Onderbouwing',referenties:'',waarschuwingen:['Bron niet gelezen']})}]}}]})};
  }});
- assert.deepEqual(answer,{text:'# Product\nInhoud',partial:false});
+ assert.deepEqual(answer,{product:'Inhoud',onderbouwing:'Onderbouwing',referenties:'',waarschuwingen:['Bron niet gelezen'],partial:false});
 });
 test('Gemini errors preserve existing results and do not expose response details or key',async()=>{
  const params={key:'TEST-KEY',model:DEFAULT_MODEL,prompt:'Productprompt',systemInstruction:SYSTEM_INSTRUCTION};
  await assert.rejects(generateWithGemini({...params,fetcher:async()=>({ok:false,status:429})}),/quotum/);
  await assert.rejects(generateWithGemini({...params,fetcher:async()=>({ok:false,status:403,json:async()=>({error:'TEST-KEY'})})}),/accepteert de sleutel niet/);
  await assert.rejects(generateWithGemini({...params,fetcher:async()=>({ok:true,json:async()=>({candidates:[]})})}),/geen tekst/);
- const partial=await generateWithGemini({...params,fetcher:async()=>({ok:true,json:async()=>({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'Concept'}]}}]})})});
+ const partial=await generateWithGemini({...params,fetcher:async()=>({ok:true,json:async()=>({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:JSON.stringify({product:'Concept',onderbouwing:'',referenties:'',waarschuwingen:[]})}]}}]})})});
  assert.equal(partial.partial,true);
+});
+
+test('followup uses latest generated draft rather than previously saved result, persists instruction separately',()=>{
+ let p=createProject('hbo','IB','2027');
+ p=savePhaseProduct(p,'instelling','missie','Oude missie');
+ p=saveFollowup(p,'instelling','missie','Maak concreter');
+ p=validateProject(JSON.parse(JSON.stringify(p)));
+ assert.equal(getFollowup(p,'instelling','missie'),'Maak concreter');
+ const snap=buildProductPrompt(p,'instelling','missie',{followup:getFollowup(p,'instelling','missie'),currentResult:'Nieuwe missie'});
+ assert.match(snap.prompt,/Productprompt Missie/);assert.match(snap.prompt,/Vervolgprompt Missie/);
+ assert.match(snap.prompt,/Maak concreter/);assert.equal(snap.data.bestaandResultaat,'Nieuwe missie');
+ assert.doesNotMatch(snap.prompt,/Oude missie/);assert.match(snap.prompt,/APA 7/);
+});
+test('source warnings and workflow metadata stay outside formatted product, rationale and references',()=>{
+ let p=createProject('hbo','IB','2027');
+ p=saveSource(p,'start',{title:'Beroepsprofiel',url:'https://example.org/a'});
+ p=saveSource(p,'start',{title:'Onderwijsvisie',url:'https://example.org/b',content:'Aangeleverde tekst.'});
+ p=setProductSources(p,'instelling','missie',sourceEntries(p).map(s=>s.ref));
+ const snapshot=buildProductPrompt(p,'instelling','missie');
+ assert.equal(snapshot.warnings.length,2);
+ assert.match(snapshot.warnings[0],/Online document niet gelezen/);
+ assert.match(snapshot.warnings[1],/Online origineel niet gelezen/);
+ const result=composeProductResult('Missie',{
+ product:'**Status:** Concept\n\nWij dragen bij aan onderwijs.\n\n## Waarschuwingen\nNog te controleren',
+ onderbouwing:'Keuzes volgen uit de onderwijsvisie (Organisatie, 2026).',
+ referenties:'Organisatie. (2026). *Onderwijsvisie*.',
+ waarschuwingen:['Voorbeeld van waarschuwing']
+ },snapshot.warnings);
+ assert.equal(result.text,'# Missie\n\nWij dragen bij aan onderwijs.\n\n## Onderbouwing Missie\n\nKeuzes volgen uit de onderwijsvisie (Organisatie, 2026).\n\n## Referenties Missie\n\nOrganisatie. (2026). *Onderwijsvisie*.');
+ assert.ok(result.warnings.includes('Nog te controleren'));assert.equal(result.warnings.length,4);
+ p=saveProductWarnings(savePhaseProduct(p,'instelling','missie',result.text),'instelling','missie',result.warnings);
+ assert.equal(getProductWarnings(p,'instelling','missie').length,4);
+ assert.doesNotMatch(p.products.find(p=>p.catalogId==='missie').markdown,/niet gelezen|Waarschuwingen|Status|Nog te controleren/);
+});
+test('invalid or truncated structured responses cannot replace a product',async()=>{
+ const params={key:'TEST',model:DEFAULT_MODEL,prompt:'Productprompt',systemInstruction:SYSTEM_INSTRUCTION};
+ await assert.rejects(generateWithGemini({...params,fetcher:async()=>({ok:true,json:async()=>({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'{"product":"Half antwoord'}]}}]})})}),/uitvoerlimiet/);
 });

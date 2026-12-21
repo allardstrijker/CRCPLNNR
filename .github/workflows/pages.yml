@@ -21,7 +21,7 @@ jobs:
       - run: npm test
       - run: |
           mkdir -p _site/schemas
-          cp index.html app.css app.js catalog.js model.js guidance.js prompts.js gemini.js sw.js .nojekyll _site/
+          cp index.html app.css app.js catalog.js model.js guidance.js prompts.js gemini.js markdown.js sw.js .nojekyll _site/
           cp schemas/project.schema.json _site/schemas/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

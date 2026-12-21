@@ -32,5 +32,5 @@ export const catalog = {
 export function phaseName(id,sector){return id==='opleiding'?sectors[sector]?.programme||'Opleiding':id==='cursus'?sectors[sector]?.course||'Cursus':phases.find(x=>x.id===id)?.name||id}
 export const productName=(product,sector)=>product.sectorNames?.[sector]||product.name;
 export function requirementName(requirement,sector){
- const s=sectors[sector];return requirement.replaceAll('Opleidingsdoelen',sector==='po'?'Leerlijndoelen':sector==='vo'?'Vakdoelen':'Opleidingsdoelen').replaceAll('opleidingsdoelen',sector==='po'?'leerlijndoelen':sector==='vo'?'vakdoelen':'opleidingsdoelen').replaceAll('Cursusdoelen',s.course+'doelen').replaceAll('cursusdoelen',s.course.toLowerCase()+'doelen').replaceAll('Cursusnaam',s.course+'naam').replaceAll('cursusdoel',s.course.toLowerCase()+'doel');
+ const s=sectors[sector];return requirement.replaceAll('Bronnenregister','Bronnen').replaceAll('Opleidingsdoelen',sector==='po'?'Leerlijndoelen':sector==='vo'?'Vakdoelen':'Opleidingsdoelen').replaceAll('opleidingsdoelen',sector==='po'?'leerlijndoelen':sector==='vo'?'vakdoelen':'opleidingsdoelen').replaceAll('Cursusdoelen',s.course+'doelen').replaceAll('cursusdoelen',s.course.toLowerCase()+'doelen').replaceAll('Cursusnaam',s.course+'naam').replaceAll('cursusdoel',s.course.toLowerCase()+'doel');
 }

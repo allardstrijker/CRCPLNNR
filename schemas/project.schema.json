@@ -123,6 +123,21 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "productFollowups": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "productWarnings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
     },
