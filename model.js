@@ -1,4 +1,5 @@
-import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=10';
+import {safeSourceUrl,onlineRecord,sourceStatus} from './sources.js?v=11';
+import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=11';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -70,9 +71,14 @@ export function saveSource(project,phase,data,id=null){
  const old=id?project.sources.find(s=>s.id===id):null;
  if(id&&!old)throw Error('Deze bron bestaat niet meer.');
  const url=clean(data.url);
- if(url){let parsed;try{parsed=new URL(url)}catch{throw Error('Vul een geldige URL in.');}if(!['http:','https:'].includes(parsed.protocol))throw Error('Gebruik een URL die begint met http of https.');}
- const source={...old,id:old?.id||uid(),title,url,note:clean(data.note),content:typeof data.content==='string'?data.content:'',phase:old?.phase||phase,status:old?.status||'aangeleverd',createdAt:old?.createdAt||now(),updatedAt:now()};
+ if(url){let parsed;try{parsed=new URL(url)}catch{throw Error('Vul een geldige URL in.');}if(!safeSourceUrl(url))throw Error('Gebruik een HTTP of HTTPS URL zonder inloggegevens.');}
+ const source={...old,id:old?.id||uid(),title,url,note:clean(data.note),content:typeof data.content==='string'?data.content:'',phase:old?.phase||phase,autoRead:data.autoRead!==false,online:onlineRecord({...data,url})||onlineRecord({...old,url})||null,status:old?.status||'aangeleverd',createdAt:old?.createdAt||now(),updatedAt:now()};
  return {...project,sources:old?project.sources.map(s=>s.id===old.id?source:s):[...project.sources,source],updatedAt:now()};
+}
+export function updateSourceOnline(project,id,url,online){
+ const source=project.sources.find(s=>s.id===id);
+ if(!source||safeSourceUrl(source.url)!==safeSourceUrl(url))return project;
+ return {...project,sources:project.sources.map(s=>s.id===id?{...s,online,updatedAt:now()}:s),updatedAt:now()};
 }
 export function removeSource(project,id){
  const links=project.context?.productSources||{};
@@ -84,7 +90,7 @@ export function editLegacyProduct(project,id,title,markdown){
  return {...project,products:project.products.map(prod=>prod.id===id&&prod.type==='legacy'?{...prod,title:clean(title),markdown:String(markdown),updatedAt:now()}:prod),updatedAt:now()};
 }
 export function sourceEntries(project){
- const external=project.sources.map(s=>({ref:'source:'+s.id,title:s.title,kind:'Bron',phase:s.phase||'start',url:s.url||'',note:s.note||'',content:s.content||'',updatedAt:s.updatedAt||''}));
+ const external=project.sources.map(s=>({ref:'source:'+s.id,title:s.title,kind:'Bron',phase:s.phase||'start',url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),updatedAt:s.updatedAt||''}));
  const internal=project.products.filter(p=>(p.type==='phase-product'&&clean(p.result))||(p.type==='legacy'&&clean(p.markdown))).map(p=>({ref:'product:'+p.id,title:p.title,kind:'Product',phase:p.phase||'start',catalogId:p.catalogId,content:p.type==='legacy'?p.markdown:p.result,updatedAt:p.updatedAt||''}));
  return [...external,...internal];
 }
@@ -123,7 +129,8 @@ export function selectedSourceEntries(project,phase,catalogId){
 function sourceEntryMarkdown(project,entry){
  return '### '+entry.title+'\n\n**Type:** '+entry.kind+'\n\n**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
  (entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
- (entry.kind==='Bron'?'**Status:** Aangeleverd, niet gecontroleerd.\n\n':'**Status:** Product uit dit project.\n\n')+
+ ('**Status:** '+sourceStatus(entry)+'\n\n')+
+ (entry.online?.status==='read'?'**Online bronnotities:**\n\n'+entry.online.notes+'\n\n':'')+
  (entry.content?entry.content+'\n\n':'');
 }
 export function sourceMarkdown(project){

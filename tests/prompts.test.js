@@ -83,7 +83,7 @@ test('followup uses latest generated draft rather than previously saved result, 
  p=validateProject(JSON.parse(JSON.stringify(p)));
  assert.equal(getFollowup(p,'instelling','missie'),'Maak concreter');
  const snap=buildProductPrompt(p,'instelling','missie',{followup:getFollowup(p,'instelling','missie'),currentResult:'Nieuwe missie'});
- assert.match(snap.prompt,/Productprompt Missie/);assert.match(snap.prompt,/Vervolgprompt Missie/);
+ assert.match(snap.prompt,/Volledige prompt Missie/);assert.match(snap.prompt,/Vervolgprompt Missie/);
  assert.match(snap.prompt,/Maak concreter/);assert.equal(snap.data.bestaandResultaat,'Nieuwe missie');
  assert.doesNotMatch(snap.prompt,/Oude missie/);assert.match(snap.prompt,/APA 7/);
 });

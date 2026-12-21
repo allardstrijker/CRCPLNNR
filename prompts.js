@@ -1,6 +1,7 @@
-import {catalog,sectors,phaseName,productName,requirementName} from './catalog.js?v=10';
-import {productGuidance} from './guidance.js?v=10';
-import {requirementValue,availableProductSources,getProductSources,now} from './model.js?v=10';
+import {sourceStatus,safeSourceUrl} from './sources.js?v=11';
+import {catalog,sectors,phaseName,productName,requirementName} from './catalog.js?v=11';
+import {productGuidance} from './guidance.js?v=11';
+import {requirementValue,availableProductSources,getProductSources,now} from './model.js?v=11';
 
 // Specific product instructions, independent of the fictional help examples.
 const tasks={
@@ -111,12 +112,12 @@ export function saveProductWarnings(project,phase,id,warnings){
  itemFor(phase,id);
  return {...project,context:{...project.context,productWarnings:{...project.context?.productWarnings,[phase+':'+id]:[...new Set(warnings.filter(w=>typeof w==='string'&&w.trim()))]}},updatedAt:now()};
 }
-// The application does not open or read online documents. Supplied text is not
-// evidence that the online original was read or that bibliographic data is verified.
+// Only retrieval-confirmed source notes suppress the URL warning; other links still require review.
 function onlineWarnings(inputs,sources,extra=''){
  const warnings=new Map();
+ const read=new Set(sources.filter(s=>s.onlineOrigineelGelezen).map(s=>safeSourceUrl(s.url)));
  const add=(url,label,hasText=false)=>{
-  if(!url)return;
+  if(!url||read.has(safeSourceUrl(url)))return;
   const text=hasText?'Online origineel niet gelezen: '+label+'. Alleen aangeleverde tekst is beschikbaar.':'Online document niet gelezen: '+label+'. De inhoud is niet opgehaald.';
   if(!warnings.has(url)||hasText)warnings.set(url,text);
  };
@@ -138,7 +139,7 @@ export function buildProductPrompt(project,phase,id,{followup='',currentResult}=
  });
  const refs=getProductSources(project,phase,id);
  const sources=availableProductSources(project,phase,id).filter(s=>refs.includes(s.ref)).map(s=>({
-  titel:s.title,type:s.kind,fase:phaseName(s.phase,project.sector),url:s.url||null,toelichting:s.note||null,inhoud:s.content||null,onlineOrigineelGelezen:s.url?false:null
+  titel:s.title,type:s.kind,fase:phaseName(s.phase,project.sector),url:s.url||null,toelichting:s.note||null,inhoud:s.content||null,bronstatus:sourceStatus(s),onlineOrigineelGelezen:s.url?s.online?.status==='read':null,onlineBronnotities:s.online?.status==='read'?s.online.notes:null,onlineOpgehaaldOp:s.online?.checkedAt||null,automatischInlezen:s.url?s.autoRead!==false:null
  }));
  const previous=currentResult!==undefined?currentResult:(project.products.find(p=>p.phase===phase&&p.catalogId===id)?.result||null);
  const data={sector:s.name,onderwijssector:s.full,[s.label]:project.name,jaar:project.year,fase:phaseName(phase,project.sector),product:productName(item,project.sector),vereisteInformatie:inputs,geselecteerdeBronnen:sources,bestaandResultaat:previous};
@@ -146,11 +147,11 @@ export function buildProductPrompt(project,phase,id,{followup='',currentResult}=
  const instruction=promptOverride(project,phase,id)??defaultInstructions(phase,id,project.sector);
  const name=productName(item,project.sector);
  const prompt=[
-  '# Productprompt '+name,instruction,
+  '# Volledige prompt '+name,instruction,
   ...(followup.trim()?['## Vervolgprompt '+name,followup.trim(),'Herzie het huidige resultaat op basis van deze vervolgopdracht. Lever het gehele bijgewerkte product, niet alleen de wijzigingen. Behoud inhoud die niet gewijzigd hoeft te worden.']:[]),
   '## Sector en begrippen voor '+name+'',terminology[project.sector],
   '## Werkwijze voor '+name+'',
-  'Gebruik de onderstaande actuele projectgegevens. Behoud aangeleverde doelteksten en codes en maak doelrelaties expliciet. Stem het product af op het gekozen niveau. Gebruik waar relevant constructive alignment: doelen, toetsbewijs en leeractiviteiten. Maak onderscheid tussen brontekst, feit, interpretatie, aanname en voorstel. Gebruik alleen werkelijk aangeleverde brongegevens. Een URL zonder inhoud is geen gelezen of geverifieerde bron; je beschikt niet automatisch over online broncontrole. Ontbrekende gegevens, onzekerheden en noodzakelijke vervolgvragen horen uitsluitend in het aparte veld waarschuwingen. Werk indien verantwoord het product uit met beschikbare informatie. Behoud bruikbare bestaande uitwerking en geef wijzigingen aan; overschrijf geen vastgestelde keuzes zonder toelichting.',
+  'Gebruik de onderstaande actuele projectgegevens. Behoud aangeleverde doelteksten en codes en maak doelrelaties expliciet. Stem het product af op het gekozen niveau. Gebruik waar relevant constructive alignment: doelen, toetsbewijs en leeractiviteiten. Maak onderscheid tussen brontekst, feit, interpretatie, aanname en voorstel. Gebruik alleen werkelijk aangeleverde brongegevens. Open geselecteerde openbare URLs die nog niet zijn ingelezen als je over een daadwerkelijke online leesfunctie beschikt en automatischInlezen waar is. Meld de leesstatus alleen in waarschuwingen; claim nooit toegang zonder bevestiging. Gebruik de online bronnotities alleen wanneer onlineOrigineelGelezen waar is; dit zijn afgeleide notities, geen volledige brontekst of onafhankelijke verificatie. Een URL zonder opgehaalde notities of aangeleverde tekst is geen inhoudelijke bron. Ontbrekende gegevens, onzekerheden en noodzakelijke vervolgvragen horen uitsluitend in het aparte veld waarschuwingen. Werk indien verantwoord het product uit met beschikbare informatie. Behoud bruikbare bestaande uitwerking en geef wijzigingen aan; overschrijf geen vastgestelde keuzes zonder toelichting.',
   '## Uitvoer '+name,
   'Lever de inhoud gescheiden aan in de JSON velden product, onderbouwing, referenties en waarschuwingen. product: eerst uitsluitend het direct bruikbare product zelf in Nederlandse Markdown met specifieke inhoudelijke koppen, waar passend tabellen; begin niet met uitleg, status of een herhaling van de invoer. onderbouwing: daarna een inhoudelijke verantwoording van keuzes vanuit doelen, context en werkelijk beschikbare bronnen. referenties: uitsluitend de daadwerkelijk gebruikte bronnen als afzonderlijke alfabetisch geordende APA 7 literatuurlijst in Markdown, elke referentie als afzonderlijke alinea zonder opsommingstekens, of leeg als geen verantwoorde referenties beschikbaar zijn. De applicatie voegt de specifieke hoofdkoppen toe, gebruik ze niet in de velden. Verwijs in de tekst volgens APA 7 met auteur of organisatie en jaar, bij een letterlijk citaat ook pagina of paragraaf indien bekend; gebruik cursief voor titels waar van toepassing, z.d. bij onbekend jaar en alleen een DOI of URL die is aangeleverd. Verzín geen auteur, titel, jaar, DOI, URL, pagina of bronpassage. Gebruik niet gelezen bronnen niet als bewijs. Gebruik geen fictieve opleiding of ongefundeerde officiële doelcodes. Nieuwe lokale doelen mogen herkenbare eigen codes krijgen. Waarschuwingen, niet gelezen online documenten, ontbrekende gegevens, processtatus, opmerkingen over generatie of AI model en vragen mogen nooit onderdeel zijn van product, onderbouwing of referenties; plaats deze uitsluitend in het afzonderlijke veld waarschuwingen. Geef geen formele goedkeuring. Gebruik geen omhullende codeblokken.',
 

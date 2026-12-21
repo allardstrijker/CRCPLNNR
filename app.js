@@ -1,9 +1,10 @@
-import {markdownToHtml} from './markdown.js?v=10';
-import {defaultInstructions,promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=10';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,MODELS} from './gemini.js?v=10';
-import {productGuidance} from './guidance.js?v=10';
-import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=10';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=10';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=11';
+import {markdownToHtml} from './markdown.js?v=11';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=11';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,MODELS} from './gemini.js?v=11';
+import {productGuidance} from './guidance.js?v=11';
+import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=11';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=11';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -124,7 +125,15 @@ function detailForm(){
  form.append(el('div',{class:'form-actions'},btn('Terug',cancel,'secondary'),s?el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Start project'):null));
  root.append(form);return root;
 }
-function setPhase(id){phase=id;replaceProject({...active,activePhase:id});render(true);}
+function setPhase(id){phase=id;sourceDraft=null;legacyDraft=null;replaceProject({...active,activePhase:id});render(true);}
+function nextPhase(id){
+ const dialog=el('dialog',{class:'gemini-dialog','aria-labelledby':'next-save-title'},h(2,'Project opslaan?'),p('Wil je vóór de volgende fase een JSON bestand opslaan? Je gegevens worden ook automatisch bewaard in deze browser.'),sourceDraft||legacyDraft?p('Je hebt nog een niet opgeslagen bronbewerking. Kies Annuleren om deze eerst op te slaan.','notice'):null,actions(
+  btn('Download JSON en verder',()=>{dialog.close();downloadProject();setPhase(id);}),
+  btn('Verder zonder download',()=>{dialog.close();setPhase(id);},'secondary'),
+  btn('Annuleren',()=>dialog.close(),'secondary')));
+ dialog.querySelector('h2').id='next-save-title';
+ document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+}
 function nav(){
  return el('aside',{class:'sidebar'},h(2,'Fasen'),el('nav',{class:'phase-nav','aria-label':'Fasen'}, phases.map(item=>el('button',{type:'button','aria-current':phase===item.id?'step':null,onclick:()=>setPhase(item.id)},phaseName(item.id,active.sector)))));
 }
@@ -155,33 +164,63 @@ function productHelp(id,title,key,extraClass=''){
   guide.references.length?el('section',{class:'guidance-references'},h(3,'Bronnen'),el('ul',{},guide.references.map(ref=>el('li',{},el('a',{href:ref.url,target:'_blank',rel:'noopener noreferrer'},ref.name)))),p('Controleer de toepasselijke versie, geldigheid en status.','helper')):null);
  return el('details',{class:'product-help '+extraClass,open:opened.get(helpKey)===true,ontoggle:e=>{if(e.target.isConnected)opened.set(helpKey,e.target.open);}},el('summary',{},title),content);
 }
+function sourceLink(url){
+ const safe=safeSourceUrl(url);
+ return safe?el('a',{href:safe,target:'_blank',rel:'noopener noreferrer',class:'source-url'},url):null;
+}
+function statusBlock(entry){
+ const entryStatus=sourceStatus(entry),record=onlineRecord(entry);
+ return el('div',{class:'source-status'},p(entryStatus,'source-state '+(record?.status==='read'||entry.kind==='Product'?'source-ok':entry.url?'source-pending':'')),record?.checkedAt?p('Laatste poging: '+new Date(record.checkedAt).toLocaleString('nl-NL'),'helper'):null);
+}
 function sourceCard(entry,buttons){
- return el('div',{class:'source-card'},el('div',{class:'source-heading'},el('div',{},h(3,entry.title),p(phaseName(entry.phase,active.sector)+' · '+entry.kind,'helper')),actions(buttons)),
-  entry.url?p(entry.url,'source-url'):null,
+ return el('details',{class:'source-card compact-source'},el('summary',{},entry.title),el('div',{class:'source-detail'},
+  entry.url?el('p',{},sourceLink(entry.url)||entry.url):null,statusBlock(entry),
   entry.note?p(entry.note,'helper'):null,
-  entry.content?el('details',{class:'source-preview'},el('summary',{},'Inhoud bekijken'),formattedResult(entry.content)):null);
+  entry.content?el('details',{class:'source-preview'},el('summary',{},'Aangeleverde inhoud'),formattedResult(entry.content)):null,
+  entry.online?.status==='read'?el('details',{class:'source-preview'},el('summary',{},'Online bronnotities'),formattedResult(entry.online.notes)):null,
+  actions(buttons)));
 }
 function openSourceDraft(source=null){
- sourceDraft=source?{...source,phase:source.phase||'start'}:{id:null,title:'',url:'',note:'',content:'',phase};
+ sourceDraft=source?{...source,phase:source.phase||'start'}:{id:null,title:'',url:'',note:'',content:'',phase,autoRead:true,online:null};
  legacyDraft=null;
  opened.set(active.id+':sources',true);
  render();document.getElementById('source-title')?.focus({preventScroll:true});document.getElementById('source-form')?.scrollIntoView({block:'nearest'});
 }
 function sourceForm(){
- const editing=Boolean(sourceDraft.id);
- const inputs=[
-  ['Titel','source-title','title',{type:'text',required:true,placeholder:'Bijv. Landelijk opleidingsprofiel'}],
-  ['URL (optioneel)','source-url','url',{type:'url',placeholder:'https://voorbeeld.nl'}],
-  ['Toelichting (optioneel)','source-note','note',{tag:'textarea',rows:3,placeholder:'Bijv. Geldt voor cohort 2027'}],
-  ['Inhoud (optioneel)','source-content','content',{tag:'textarea',rows:5,placeholder:'Plak de relevante bronpassage, aantekeningen of Markdown.'}]
- ].map(([label,id,key,attrs])=>{
-  const input=field(label,id,{...attrs,oninput:e=>sourceDraft[key]=e.target.value});
-  input.control.value=sourceDraft[key]||'';return input.box;
- });
+ const editing=Boolean(sourceDraft.id),d=sourceDraft;
+ const title=field('Titel','source-title',{type:'text',required:true,placeholder:'Bijv. Landelijk opleidingsprofiel',oninput:e=>d.title=e.target.value});
+ const url=field('URL (optioneel)','source-url',{type:'url',placeholder:'https://voorbeeld.nl/document.pdf',oninput:e=>{d.url=e.target.value;refreshStatus();}});
+ const note=field('Toelichting (optioneel)','source-note',{tag:'textarea',rows:3,placeholder:'Bijv. Geldt voor cohort 2027',oninput:e=>d.note=e.target.value});
+ const content=field('Inhoud (optioneel)','source-content',{tag:'textarea',rows:5,placeholder:'Plak de relevante bronpassage, aantekeningen of Markdown.',oninput:e=>{d.content=e.target.value;refreshStatus();}});
+ for(const [f,k] of [[title,'title'],[url,'url'],[note,'note'],[content,'content']])f.control.value=d[k]||'';
+ const status=el('div',{class:'source-live',role:'status','aria-live':'polite'}),onlineOptions=el('div',{class:'source-online-options'});
+ const auto=el('input',{type:'checkbox',id:'source-auto',checked:d.autoRead!==false,onchange:e=>d.autoRead=e.target.checked});
+ const submit=el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Toevoegen');
+ let reading=false;
+ const readButton=btn('Nu online inlezen',async()=>{
+  if(!gemini.key){geminiSettings();return;}
+  const requested=safeSourceUrl(d.url);if(!onlineEligible(requested)||reading)return;
+  reading=true;refreshStatus();
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);
+  try{
+   const result=await readOnlineSource({key:gemini.key,model:gemini.model,url:requested,signal:controller.signal});
+   if(safeSourceUrl(d.url)===requested)d.online=result;
+  }catch(err){
+   if(safeSourceUrl(d.url)===requested)d.online={url:requested,status:'failed',notes:'',checkedAt:now()};
+   notify(err.name==='AbortError'?'Tijdslimiet bereikt bij online inlezen.':err.message);
+  }finally{clearTimeout(timeout);reading=false;refreshStatus();}
+ },'secondary');
+ function refreshStatus(){
+  const link=sourceLink(d.url),valid=onlineEligible(d.url);
+  status.replaceChildren(...[link?el('p',{},link):null,reading?p('URL wordt ingelezen…','helper'):statusBlock(d)].filter(Boolean));
+  onlineOptions.hidden=!d.url.trim();auto.disabled=!valid||reading;readButton.disabled=!valid||reading;submit.disabled=reading;
+ }
+ onlineOptions.append(el('label',{class:'source-auto'},auto,'Automatisch inlezen bij genereren'),p('Openbare webpagina’s en pdf’s kunnen via de AI dienst worden opgehaald. Bestanden achter een login, betaalmuur en sommige bestandsformaten zijn niet toegankelijk. Plak dan de relevante tekst. De URL en broninhoud kunnen naar de AI dienst worden verzonden; gebruik geen vertrouwelijke links. Inlezen kan kosten met zich meebrengen.','helper'),readButton);
+ refreshStatus();
  return el('form',{id:'source-form',class:'source-form',onsubmit:e=>{
-  e.preventDefault();
-  try{const next=saveSource(active,sourceDraft.phase,sourceDraft,sourceDraft.id);sourceDraft=null;replaceProject(refreshProducts(next),true);render();}catch(err){notify(err.message);}
- }},h(3,editing?'Bron bewerken':'Bron toevoegen'),inputs,actions(el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Toevoegen'),btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
+  e.preventDefault();if(reading)return;
+  try{const next=saveSource(active,d.phase,d,d.id);sourceDraft=null;replaceProject(refreshProducts(next),true);render();}catch(err){notify(err.message);}
+ }},h(3,editing?'Bron bewerken':'Bron toevoegen'),title.box,url.box,status,onlineOptions,note.box,content.box,actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
 }
 function editProductSource(product){
  sourceDraft=null;
@@ -191,6 +230,7 @@ function editProductSource(product){
  phase=product.phase;
  const chosen=active.planned[phase]||[];
  opened.set(active.id+':'+phase+':product:'+product.catalogId,true);
+ opened.set(active.id+':'+phase+':saved:'+product.catalogId,true);
  replaceProject(setPlan(active,phase,[...chosen,product.catalogId]));
  render(true);document.getElementById('result-view-'+product.catalogId)?.scrollIntoView({block:'center'});
 }
@@ -219,7 +259,7 @@ function sourceEditor(){
    return sourceCard(entry,[btn('Bewerken',()=>editProductSource(prod),'secondary'),btn('Download Markdown',()=>downloadMarkdown(prod.title,active.products.find(p=>p.id===prod.id).markdown,'product:'+prod.id),'secondary')]);
   }))):null,
   legacyDraft?legacyForm():null,
-  p('Alle bronnen en productbronnen zijn beschikbaar in dit project. Aangeleverde bronnen worden niet automatisch gecontroleerd.','helper')
+  p('Open een brontitel voor de URL, inhoud en leesstatus. Geselecteerde openbare URLs worden vóór generatie ingelezen als automatisch inlezen is aangevinkt. Opgehaalde bronnotities blijven in het project beschikbaar.','helper')
  ];
 }
 function dataItem(label,value){return el('div',{},el('dt',{},label),el('dd',{},value));}
@@ -344,7 +384,7 @@ function productSourceSelector(item,scope){
    opened.set(scope+':sources:'+item.id,true);
    replaceProject(refreshProducts(setProductSources(active,phase,item.id,next)),true);render();
    document.getElementById(id)?.focus({preventScroll:true});
-  }}),el('span',{},entry.title,el('small',{},phaseName(entry.phase,active.sector)+(entry.url?' · '+entry.url:''))));
+  }}),el('span',{},entry.title));
  })):null;
  const selector=disclosure('Bronnen voor '+productName(item,active.sector)+(selected.length?' ('+selected.length+')':''),scope+':sources:'+item.id,[
   available.length?p('Selecteer de bronnen die je voor dit product wilt gebruiken.','helper'):p('Voeg eerst een bron toe bij Bronnen of werk een eerder product uit.','helper'),
@@ -389,9 +429,16 @@ function promptSnapshot(item,followup=''){
  const built=buildProductPrompt(active,phase,item.id,followup?{followup,currentResult:latest}:{});
  return {...built,full:SYSTEM_INSTRUCTION+'\n\n'+built.prompt};
 }
+function linkedText(value){
+ const pieces=[];let end=0;
+ for(const match of String(value).matchAll(/https?:\/\/[^\s<>"\])]+/g)){
+  const url=match[0].replace(/[.,;:!?]+$/,'');pieces.push(String(value).slice(end,match.index),sourceLink(url)||url);end=match.index+url.length;
+ }
+ pieces.push(String(value).slice(end));return pieces;
+}
 function warningBox(title,warnings){
  if(!warnings?.length)return null;
- return el('aside',{class:'product-warnings',role:'note'},h(4,title),el('ul',{},[...new Set(warnings)].map(w=>el('li',{},w))));
+ return el('aside',{class:'product-warnings',role:'note'},h(4,title),el('ul',{},[...new Set(warnings)].map(w=>el('li',{},linkedText(w)))));
 }
 function formattedResult(markdown,id){
  const view=el('div',{class:'formatted-result',id});
@@ -412,7 +459,7 @@ function syncPromptPreviews(){
   const notice=panel.querySelector('[data-source-warnings]');
   if(notice)notice.replaceChildren(...[warningBox('Bronwaarschuwingen '+productName(item,active.sector),snapshot.warnings)].filter(Boolean));
   const inspect=panel.querySelector('[data-full-prompt]');
-  if(inspect?.open)inspect.querySelector('pre').textContent=snapshot.full;
+  if(inspect)inspect.textContent=snapshot.full;
  }
 }
 async function copyPrompt(item,followup=''){
@@ -423,17 +470,34 @@ async function generateProduct(item,followup=''){
  if(!gemini.key){geminiSettings();return;}
  const projectId=active.id,phaseId=phase,key=generationKey(projectId,phaseId,item.id);
  if(generationJobs.has(key))return;
- const snapshot=promptSnapshot(item,followup),controller=new AbortController(),model=gemini.model;
+ let snapshot=promptSnapshot(item,followup); const controller=new AbortController(),model=gemini.model,apiKey=gemini.key;
+ let generationProject=active;const prior=generatedDrafts.get(key)?.text??active.products.find(p=>p.phase===phase&&p.catalogId===item.id)?.result??'';
  const name=productName(item,active.sector);
  if(!snapshot.data||!snapshot.prompt.trim())return;
  generationJobs.set(key,{controller,model,followup:!!followup});
  if(followup)opened.set(projectId+':'+phaseId+':followup:'+item.id,true);
- else opened.set(projectId+':'+phaseId+':prompt:'+item.id,true);
+ 
  render();
  const timeout=setTimeout(()=>controller.abort(),180000);
  let received=false;
  try{
-  const result=await generateWithGemini({key:gemini.key,model,prompt:snapshot.prompt,systemInstruction:SYSTEM_INSTRUCTION,signal:controller.signal});
+  const selected=availableProductSources(generationProject,phaseId,item.id).filter(s=>getProductSources(generationProject,phaseId,item.id).includes(s.ref)&&s.kind==='Bron'&&needsOnlineRead(s));
+  if(selected.length){
+   notify('Geselecteerde online bronnen worden ingelezen…');
+   for(const source of selected){
+    if(controller.signal.aborted)throw new DOMException('Gestopt','AbortError');
+    const url=safeSourceUrl(source.url);let online;
+    try{online=await readOnlineSource({key:apiKey,model,url,signal:controller.signal});}
+    catch(err){if(err.name==='AbortError')throw err;online={url,status:'failed',notes:'',checkedAt:now()};}
+    const id=source.ref.slice(7);
+    generationProject=updateSourceOnline(generationProject,id,url,online);
+    const current=projects.find(p=>p.id===projectId);
+    if(current){const updated=refreshProducts(updateSourceOnline(current,id,url,online));if(active?.id===projectId)replaceProject(updated);else{projects=projects.map(p=>p.id===projectId?updated:p);store();}}
+   }
+   const built=buildProductPrompt(generationProject,phaseId,item.id,followup?{followup,currentResult:prior}:{});
+   snapshot={...built,full:SYSTEM_INSTRUCTION+'\n\n'+built.prompt};
+  }
+  const result=await generateWithGemini({key:apiKey,model,prompt:snapshot.prompt,systemInstruction:SYSTEM_INSTRUCTION,signal:controller.signal});
   const formatted=composeProductResult(name,result,snapshot.warnings);
   const latest=generatedDrafts.get(key);
   // A new response only replaces the previous draft after successful parsing.
@@ -451,29 +515,17 @@ async function generateProduct(item,followup=''){
  }
 }
 function promptPanel(item,scope){
- const name=productName(item,active.sector);
- const key=generationKey(active.id,phase,item.id),job=generationJobs.get(key);
- const draftValue=promptOverride(active,phase,item.id)??defaultInstructions(phase,item.id,active.sector);
- const editor=field('Productprompt '+name,'prompt-'+item.id,{tag:'textarea',rows:8,oninput:e=>{
-  replaceProject(savePrompt(active,phase,item.id,e.target.value));syncPromptPreviews();
- }});
- editor.control.value=draftValue;
- const full=el('details',{class:'full-prompt','data-full-prompt':'',ontoggle:e=>{if(e.target.open&&e.target.isConnected)e.target.querySelector('pre').textContent=promptSnapshot(item).full;}},el('summary',{},'Volledige productprompt '+name+' bekijken'),el('pre',{},''));
- const panel=disclosure('Productprompt '+name,scope+':prompt:'+item.id,[
-  editor.box,actions(btn('Herstel standaardprompt',()=>{
-   replaceProject(savePrompt(active,phase,item.id,null));render();notify('Standaardprompt hersteld.');
-  },'secondary'),btn('Kopieer volledige prompt',()=>copyPrompt(item),'secondary')),
-  el('p',{class:'helper','data-prompt-summary':''},''),full,el('div',{'data-source-warnings':''}),
-  el('div',{class:'gemini-run'},p('De volledige prompt wordt naar de AI dienst van Google verzonden. Controleer broninhoud, verwijder persoonsgegevens en houd rekening met mogelijke kosten.','helper'),
-   actions(
-    el('button',{type:'button',class:'btn',disabled:!!job,onclick:()=>generateProduct(item)},job&&!job.followup?'Genereren…':'Genereer '+name),
-    job?btn('Stop',()=>job.controller.abort(),'secondary'):gemini.key?null:btn('API sleutel invoeren',geminiSettings,'secondary')
-   )
-  )
+ const name=productName(item,active.sector),key=generationKey(active.id,phase,item.id),job=generationJobs.get(key);
+ const panel=disclosure('Volledige prompt '+name,scope+':fullprompt:'+item.id,[
+  el('p',{class:'helper','data-prompt-summary':''},''),
+  el('pre',{class:'full-prompt-text','data-full-prompt':''},''),
+  actions(btn('Kopieer volledige prompt',()=>copyPrompt(item),'secondary'),promptOverride(active,phase,item.id)!==null?btn('Herstel standaardopdracht',()=>{replaceProject(savePrompt(active,phase,item.id,null));render();},'secondary'):null),
+  el('div',{'data-source-warnings':''}),
+  p('De prompt en geselecteerde bronnen worden naar de AI dienst verzonden. Gebruik geen persoonsgegevens of vertrouwelijke informatie. Gebruik kan kosten meebrengen.','helper')
  ],false,'product-prompt-disclosure');
  panel.dataset.promptPanel=item.id;
  panel.addEventListener('toggle',()=>{if(panel.open&&panel.isConnected)syncPromptPreviews();});
- return panel;
+ return el('div',{class:'generate-panel'},actions(el('button',{type:'button',class:'btn',disabled:!!job,onclick:()=>generateProduct(item)},job&&!job.followup?'Genereren…':'Genereer '+name),job?btn('Stop',()=>job.controller.abort(),'secondary'):null),panel);
 }
 function editResult(name,id,value,view,onChange,key){
  const editor=field('Markdown '+name,id,{tag:'textarea',rows:10,placeholder:'Schrijf of plak de uitwerking als Markdown.',oninput:e=>{
@@ -497,7 +549,7 @@ function draftResultPanel(item,scope){
     if(existing&&!window.confirm('Wil je het opgeslagen resultaat vervangen door deze uitwerking?'))return;
     const updated=savePhaseProduct(active,phase,item.id,generated.text);
     replaceProject(refreshProducts(saveProductWarnings(updated,phase,item.id,generated.warnings)),true);
-    generatedDrafts.delete(key);render();notify(name+' opgeslagen en beschikbaar als productbron.');
+    generatedDrafts.delete(key);opened.set(scope+':saved:'+item.id,true);render();notify(name+' opgeslagen en beschikbaar als productbron.');
    }},existing?'Vervang resultaat':'Neem over als resultaat'),
    generated.previousDraft&&!job?btn('Vorige uitwerking',()=>{
     generatedDrafts.set(key,{...generated.previousDraft,previousDraft:null});render();
@@ -509,7 +561,7 @@ function savedResultPanel(item,scope){
  const name=productName(item,active.sector);
  const stored=active.products.find(p=>p.phase===phase&&p.catalogId===item.id);
  const view=formattedResult(stored?.result||'','result-view-'+item.id);
- return el('section',{class:'saved-product'},h(3,'Resultaat '+name),view,
+ return el('section',{class:'saved-product'},view,
   editResult(name,'result-'+item.id,stored?.result||'',view,value=>{
    replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,value)));syncSourcePanels();syncPromptPreviews();
    const follow=document.querySelector('[data-followup-for="'+item.id+'"]');
@@ -547,10 +599,10 @@ function followupPanel(item,scope){
 function phaseProduct(item,general,scope){
  const name=productName(item,active.sector),shared=item.requirements.filter(key=>general.includes(key));
  return disclosure(name,scope+':product:'+item.id,[
-  productHelp(item.id,'Toelichting '+name,scope+':selected:'+item.id,'inside-help'),
-  shared.length?el('div',{class:'product-reference'},h(3,'Algemene informatie voor '+name),p(shared.map(key=>requirementName(key,active.sector)).join(' · '),'helper')):null,
-  item.specific.length?el('section',{},h(3,'Vereiste informatie voor '+name),item.specific.map((key,i)=>requirementField(key,'req-'+item.id+'-'+i))):null,
-  productSourceSelector(item,scope),promptPanel(item,scope),draftResultPanel(item,scope),savedResultPanel(item,scope),followupPanel(item,scope)
+  promptPanel(item,scope),productHelp(item.id,'Toelichting '+name,scope+':selected:'+item.id,'inside-help'),
+  shared.length?disclosure('Algemene informatie voor '+name,scope+':shared:'+item.id,p(shared.map(key=>requirementName(key,active.sector)).join(' · '),'helper'),false,'product-source-disclosure'):null,
+  item.specific.length?disclosure('Vereiste informatie voor '+name,scope+':required:'+item.id,item.specific.map((key,i)=>requirementField(key,'req-'+item.id+'-'+i)),false,'product-source-disclosure'):null,
+  productSourceSelector(item,scope),draftResultPanel(item,scope),disclosure('Resultaat '+name,scope+':saved:'+item.id,savedResultPanel(item,scope),false,'product-source-disclosure'),followupPanel(item,scope)
  ],false,'product-disclosure');
 }
 function futureContent(){
@@ -574,7 +626,7 @@ function futureContent(){
 }
 function phaseNavigation(index,position){
  const previous=el('button',{class:'btn secondary',type:'button',disabled:index===0,onclick:()=>setPhase(phases[index-1].id)},'Vorige');
- const next=el('button',{class:'btn',type:'button',disabled:index===phases.length-1,onclick:()=>setPhase(phases[index+1].id)},'Volgende');
+ const next=el('button',{class:'btn',type:'button',disabled:index===phases.length-1,onclick:()=>nextPhase(phases[index+1].id)},'Volgende');
  return el('nav',{class:'phase-foot phase-navigation '+position,'aria-label':'Fasenavigatie '+(position==='above'?'boven':'onder')},previous,next);
 }
 function workspace(){

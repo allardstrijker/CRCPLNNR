@@ -173,6 +173,42 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "autoRead": {
+            "type": "boolean"
+          },
+          "online": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "read",
+                  "failed",
+                  "unconfirmed",
+                  "paywall",
+                  "unsafe"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              },
+              "checkedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "url",
+              "status",
+              "notes",
+              "checkedAt"
+            ]
           }
         }
       }
