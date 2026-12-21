@@ -1,5 +1,6 @@
-import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=6';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=6';
+import {productGuidance} from './guidance.js?v=7';
+import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=7';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=7';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -132,6 +133,23 @@ function disclosure(title,key,content,defaultOpen=false,cls=''){
   el('summary',{},el('span',{},title),el('span',{class:'toggle-text','aria-hidden':'true'})),el('div',{class:'section-body'},content));
  return section;
 }
+// A product checkbox chooses the product; the adjacent native disclosure opens its help independently.
+function productHelp(id,title,key,extraClass=''){
+ const guide=productGuidance(id,active.sector);
+ if(!guide)return null;
+ const helpKey=active.id+':help:'+key;
+ const rows=[
+  ['Definitie',guide.definition],['Doel',guide.purpose],['Doelgroep',guide.audience],
+  ['Waar',guide.where],['Hoe gebruiken',guide.how]
+ ];
+ const content=el('div',{class:'product-help-body'},
+  el('dl',{class:'guidance-fields'},rows.map(([label,value])=>el('div',{},el('dt',{},label),el('dd',{},value)))),
+  el('section',{class:'guidance-terms'},h(3,'Begrippen'),el('dl',{},guide.terms.map(term=>el('div',{},el('dt',{},term.label),el('dd',{},term.definition))))),
+  el('section',{class:'guidance-format'},h(3,'Format'),p(guide.format)),
+  el('section',{class:'guidance-example'},h(3,'Voorbeeld (illustratief)'),p(guide.example)),
+  guide.references.length?el('section',{class:'guidance-references'},h(3,'Bronnen'),el('ul',{},guide.references.map(ref=>el('li',{},el('a',{href:ref.url,target:'_blank',rel:'noopener noreferrer'},ref.name)))),p('Controleer de toepasselijke versie, geldigheid en status.','helper')):null);
+ return el('details',{class:'product-help '+extraClass,open:opened.get(helpKey)===true,ontoggle:e=>{if(e.target.isConnected)opened.set(helpKey,e.target.open);}},el('summary',{},title),content);
+}
 function sourceCard(entry,buttons){
  return el('div',{class:'source-card'},el('div',{class:'source-heading'},el('div',{},h(3,entry.title),p(phaseName(entry.phase,active.sector)+' · '+entry.kind,'helper')),actions(buttons)),
   entry.url?p(entry.url,'source-url'):null,
@@ -180,6 +198,7 @@ function legacyForm(){
 function sourceEditor(){
  const entries=sourceEntries(active), external=entries.filter(s=>s.kind==='Bron'),internal=entries.filter(s=>s.kind==='Product');
  return [
+  productHelp('sources','Toelichting bronnenregister','sources','inside-help'),
   actions(btn('Bron toevoegen',()=>openSourceDraft()),btn('Download Markdown',()=>downloadMarkdown('Bronnenregister',sourceMarkdown(active),'sources'),'secondary')),
   sourceDraft?sourceForm():null,
   external.length?el('section',{class:'source-group'},h(3,'Toegevoegde bronnen'),el('div',{class:'product-list'},external.map(entry=>{
@@ -220,7 +239,7 @@ function syncSourcePanels(){
  }
 }
 function startContent(){
- const base=card(el('div',{class:'card-title'},h(2,'Projectgegevens'),btn('Bewerken',editDetails,'secondary')),projectData(),el('div',{class:'export-row'},btn('Download Markdown',()=>downloadMarkdown('Projectgegevens',projectMarkdown(active),'project-details'),'secondary')));
+ const base=card(el('div',{class:'card-title'},productHelp('project-details','Projectgegevens','project-details','start-help'),btn('Bewerken',editDetails,'secondary')),projectData(),el('div',{class:'export-row'},btn('Download Markdown',()=>downloadMarkdown('Projectgegevens',projectMarkdown(active),'project-details'),'secondary')));
  return [base,sourcesDisclosure(),storagePanel(true)];
 }
 const examples={
@@ -336,6 +355,7 @@ function phaseProduct(item,general,scope){
  const result=field('Resultaat','result-'+item.id,{tag:'textarea',rows:5,placeholder:'Schrijf of plak de uitwerking als Markdown.',oninput:e=>{replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,e.target.value)));syncSourcePanels();}});
  result.control.value=stored?.result||'';
  return disclosure(name,scope+':product:'+item.id,[
+  productHelp(item.id,'Toelichting '+name,scope+':selected:'+item.id,'inside-help'),
   shared.length?el('div',{class:'product-reference'},h(3,'Uit algemene informatie'),p(shared.map(key=>requirementName(key,active.sector)).join(' · '),'helper')):null,
   item.specific.length?el('section',{},h(3,'Vereiste informatie'),item.specific.map((key,i)=>requirementField(key,'req-'+item.id+'-'+i))):null,
   productSourceSelector(item,scope),result.box,
@@ -354,12 +374,16 @@ function futureContent(){
   el('div',{class:'general-project-data'},projectData(),btn('Bewerken',editDetails,'secondary')),
   general.length?el('section',{class:'general-inputs'},h(3,'Vereiste informatie'),p('Vul dit eenmaal in voor de gekozen producten.','helper'),general.map((key,i)=>requirementField(key,'general-'+i))):null
  ],true);
- const picks=disclosure('Producten kiezen',scope+':choices',el('fieldset',{class:'product-options'},el('legend',{},'Kies een of meer producten.'),options.map(item=>el('label',{class:'product-option'},el('input',{id:'choice-'+item.id,type:'checkbox',checked:selected.includes(item.id),onchange:e=>{
-  const current=active.planned[phase]||[],updated=e.target.checked?[...current,item.id]:current.filter(id=>id!==item.id);
-  if(e.target.checked){opened.set(scope+':general',true);opened.set(scope+':product:'+item.id,true);}
-  replaceProject(refreshProducts(setPlan(active,phase,updated)),true);render();
-  document.getElementById('choice-'+item.id)?.focus({preventScroll:true});
- }}),productName(item,active.sector)))),true);
+ const picks=disclosure('Producten kiezen',scope+':choices',el('fieldset',{class:'product-options'},el('legend',{},'Vink producten aan. Open de productnaam voor toelichting.'),options.map(item=>{
+  const name=productName(item,active.sector);
+  const check=el('input',{id:'choice-'+item.id,type:'checkbox','aria-label':name,checked:selected.includes(item.id),onchange:e=>{
+   const current=active.planned[phase]||[],updated=e.target.checked?[...current,item.id]:current.filter(id=>id!==item.id);
+   if(e.target.checked){opened.set(scope+':general',true);opened.set(scope+':product:'+item.id,true);}
+   replaceProject(refreshProducts(setPlan(active,phase,updated)),true);render();
+   document.getElementById('choice-'+item.id)?.focus({preventScroll:true});
+  }});
+  return el('div',{class:'product-choice'},el('label',{class:'product-check',title:'Kies '+name},check),productHelp(item.id,name,scope+':choice:'+item.id,'choice-help'));
+ })),true);
  return [generalSection,sourcesDisclosure(),picks,products.length?el('section',{class:'phase-products'},h(2,'Gekozen producten'),products.map(item=>phaseProduct(item,general,scope)),p('De invoer en resultaten worden automatisch in dit project opgeslagen. Resultaten worden handmatig uitgewerkt.','helper')):null];
 }
 function phaseNavigation(index,position){

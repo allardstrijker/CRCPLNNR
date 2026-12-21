@@ -19,3 +19,7 @@ Het oude Startplan wordt niet meer aangeboden in de interface. Bestaande Startpl
 Het bronnenregister is projectbreed en in elke fase beschikbaar. Bronnen kunnen worden toegevoegd, aangepast en verwijderd. Uitgewerkte producten en overgenomen producten verschijnen als productbronnen. Per product kan de gebruiker externe bronnen en beschikbare producten uit eerdere of dezelfde fase kiezen. De keuze wordt als verwijzing opgeslagen en de actuele broninhoud wordt meegenomen in de Markdown uitvoer. Zelfverwijzingen en circulaire productkeuzes worden voorkomen.
 
 Exports krijgen de naam `JJJJ-MM-DD SECTOR Opleidingsnaam Jaar productnaam v01.md` (of `.json`). Bij gewijzigde inhoud wordt bij de volgende export een nieuwe versie geregistreerd; ongewijzigde inhoud houdt dezelfde datum en versie. De versiegegevens worden in het project opgeslagen. Bestanden blijven lokaal, en er is geen automatische AI generatie of broncontrole.
+
+## Producttoelichtingen
+
+De productnaam in de keuzelijst is een standaard ingeklapte toelichting; het selectievakje blijft een afzonderlijke bediening. Voor alle 54 ontwikkelproducten en twee startproducten toont CRCPLNNR een definitie, doel, doelgroep, toepassingsplaats, gebruik, begrippen, format, illustratief voorbeeld en waar passend bronlinks. De tekst wordt aangepast aan PO, VO, MBO, HBO of WO. De formats zijn ontwerphulpen en geen vastgestelde voorschriften. Controleer de geldende kaders, lokale afspraken en cohortgegevens. Ook bij gekozen producten is de toelichting beschikbaar.
