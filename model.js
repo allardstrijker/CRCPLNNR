@@ -1,4 +1,4 @@
-import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=5';
+import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=6';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -25,7 +25,7 @@ export function validateProject(raw){
  for(const prod of raw.products){if(!prod||typeof prod.id!=='string'||typeof prod.type!=='string'||typeof prod.title!=='string'||typeof prod.markdown!=='string')throw Error('Een product in het bestand heeft een ongeldig formaat.')}
  const validPhases=phases.map(x=>x.id);const planned={};
  if(raw.planned&&typeof raw.planned==='object')for(const [id,items] of Object.entries(raw.planned)){if(validPhases.includes(id)&&Array.isArray(items))planned[id]=items.filter(x=>catalog[id]?.some(p=>p.id===x));}
- return {...raw,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'start',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources:[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]};
+ return {...raw,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'start',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources.filter(s=>s&&typeof s.id==='string'&&typeof s.title==='string'):[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]};
 }
 export function migrateLegacy(raw){
  if(raw.schemaVersion!==1||typeof raw.id!=='string'||!raw.id||!clean(raw.title)||!Array.isArray(raw.records))throw Error('Dit oudere project kan niet worden geopend.');
@@ -62,11 +62,78 @@ export function startplanMarkdown(project,goal){
  const selections=Object.entries(project.planned).filter(([,ids])=>ids.length).map(([id,ids])=>'**'+phaseName(id,project.sector)+'**\n\n'+ids.map(key=>'* '+productName(catalog[id].find(x=>x.id===key),project.sector)).join('\n')).join('\n\n');
  return '# Startplan\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n## Ontwerpvraag\n\n'+goal+'\n\n## Gekozen producten\n\n'+(selections||'Nog niet gekozen.')+'\n';
 }
+// The shared register contains supplied sources and completed product content.
+const phaseIndex=id=>phases.findIndex(x=>x.id===id);
+export function saveSource(project,phase,data,id=null){
+ const title=clean(data.title);
+ if(!title)throw Error('Vul de titel van de bron in.');
+ const old=id?project.sources.find(s=>s.id===id):null;
+ if(id&&!old)throw Error('Deze bron bestaat niet meer.');
+ const url=clean(data.url);
+ if(url){let parsed;try{parsed=new URL(url)}catch{throw Error('Vul een geldige URL in.');}if(!['http:','https:'].includes(parsed.protocol))throw Error('Gebruik een URL die begint met http of https.');}
+ const source={...old,id:old?.id||uid(),title,url,note:clean(data.note),content:typeof data.content==='string'?data.content:'',phase:old?.phase||phase,status:old?.status||'aangeleverd',createdAt:old?.createdAt||now(),updatedAt:now()};
+ return {...project,sources:old?project.sources.map(s=>s.id===old.id?source:s):[...project.sources,source],updatedAt:now()};
+}
+export function removeSource(project,id){
+ const links=project.context?.productSources||{};
+ const productSources=Object.fromEntries(Object.entries(links).map(([key,refs])=>[key,Array.isArray(refs)?refs.filter(ref=>ref!=='source:'+id):[]]));
+ return {...project,sources:project.sources.filter(s=>s.id!==id),context:{...project.context,productSources},updatedAt:now()};
+}
+export function editLegacyProduct(project,id,title,markdown){
+ if(!clean(title))throw Error('Vul de titel van het product in.');
+ return {...project,products:project.products.map(prod=>prod.id===id&&prod.type==='legacy'?{...prod,title:clean(title),markdown:String(markdown),updatedAt:now()}:prod),updatedAt:now()};
+}
+export function sourceEntries(project){
+ const external=project.sources.map(s=>({ref:'source:'+s.id,title:s.title,kind:'Bron',phase:s.phase||'start',url:s.url||'',note:s.note||'',content:s.content||'',updatedAt:s.updatedAt||''}));
+ const internal=project.products.filter(p=>(p.type==='phase-product'&&clean(p.result))||(p.type==='legacy'&&clean(p.markdown))).map(p=>({ref:'product:'+p.id,title:p.title,kind:'Product',phase:p.phase||'start',catalogId:p.catalogId,content:p.type==='legacy'?p.markdown:p.result,updatedAt:p.updatedAt||''}));
+ return [...external,...internal];
+}
+const productKey=(phase,catalogId)=>phase+':'+catalogId;
+export function getProductSources(project,phase,catalogId){
+ const refs=project.context?.productSources?.[productKey(phase,catalogId)];
+ return Array.isArray(refs)?refs.filter(ref=>typeof ref==='string'):[];
+}
+function hasSourcePath(project,entry,goal,visited=new Set()){
+ if(entry.kind!=='Product'||!entry.catalogId)return false;
+ const key=productKey(entry.phase,entry.catalogId);
+ if(key===goal)return true;
+ if(visited.has(key))return false;
+ visited.add(key);
+ for(const ref of getProductSources(project,entry.phase,entry.catalogId)){
+  const next=sourceEntries(project).find(s=>s.ref===ref);
+  if(next&&hasSourcePath(project,next,goal,visited))return true;
+ }
+ return false;
+}
+export function availableProductSources(project,phase,catalogId){
+ const goal=productKey(phase,catalogId);
+ return sourceEntries(project).filter(entry=>entry.kind==='Bron'||(phaseIndex(entry.phase)<=phaseIndex(phase)&&!hasSourcePath(project,entry,goal)));
+}
+export function setProductSources(project,phase,catalogId,refs){
+ if(!catalog[phase]?.some(p=>p.id===catalogId))throw Error('Onbekend product.');
+ const allowed=new Set(availableProductSources(project,phase,catalogId).map(s=>s.ref));
+ const selected=[...new Set(refs.filter(ref=>allowed.has(ref)))];
+ const productSources={...project.context?.productSources,[productKey(phase,catalogId)]:selected};
+ return {...project,context:{...project.context,productSources},updatedAt:now()};
+}
+export function selectedSourceEntries(project,phase,catalogId){
+ const refs=getProductSources(project,phase,catalogId);
+ return sourceEntries(project).filter(s=>refs.includes(s.ref));
+}
+function sourceEntryMarkdown(project,entry){
+ return '### '+entry.title+'\n\n**Type:** '+entry.kind+'\n\n**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
+ (entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
+ (entry.kind==='Bron'?'**Status:** Aangeleverd, niet gecontroleerd.\n\n':'**Status:** Product uit dit project.\n\n')+
+ (entry.content?entry.content+'\n\n':'');
+}
 export function sourceMarkdown(project){
- return '# Bronnenregister\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n'+project.sources.map(s=>'## '+s.title+'\n\n'+(s.url?'**URL:** '+s.url+'\n\n':'')+(s.note?'**Toelichting:** '+s.note+'\n\n':'')+'**Status:** Aangeleverd, niet gecontroleerd.').join('\n\n')+'\n';
+ const entries=sourceEntries(project);
+ return '# Bronnenregister\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n'+
+ (entries.length?entries.map(s=>sourceEntryMarkdown(project,s)).join('\n'):'Nog geen bronnen toegevoegd.\n');
 }
 export function saveProduct(project,type,title,markdown){
  const old=project.products.find(x=>x.type===type);
+ if(old?.title===title&&old?.markdown===markdown)return project;
  const product={id:old?.id||uid(),type,phase:'start',title,markdown,status:'concept',updatedAt:now()};
  return {...project,products:[...project.products.filter(x=>x.type!==type),product],updatedAt:now()};
 }
@@ -107,20 +174,50 @@ export function requirementSections(phase,selected){
 }
 export function productMarkdown(project,phase,item,result){
  const info=item.requirements.map(key=>{const {value}=requirementValue(project,phase,key);return '**'+requirementName(key,project.sector)+':**\n\n'+(value.trim()||'Nog niet ingevuld.');}).join('\n\n');
- return '# '+productName(item,project.sector)+'\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n## Vereiste informatie\n\n'+info+'\n\n## Resultaat\n\n'+(result.trim()||'Nog niet uitgewerkt.')+'\n';
+ const chosen=selectedSourceEntries(project,phase,item.id);
+ const used=chosen.length?'\n## Gebruikte bronnen\n\n'+chosen.map(s=>sourceEntryMarkdown(project,s)).join('\n'):'';
+ return '# '+productName(item,project.sector)+'\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n## Vereiste informatie\n\n'+info+used+'\n\n## Resultaat\n\n'+(result.trim()||'Nog niet uitgewerkt.')+'\n';
 }
 export function savePhaseProduct(project,phase,itemId,result){
  const item=catalog[phase]?.find(x=>x.id===itemId);
  if(!item)throw Error('Onbekend product.');
  const old=project.products.find(x=>x.phase===phase&&x.catalogId===itemId);
  const title=productName(item,project.sector);
- const product={id:old?.id||uid(),type:'phase-product',phase,catalogId:itemId,title,result:String(result),markdown:productMarkdown(project,phase,item,String(result)),status:'concept',updatedAt:now()};
+ const markdown=productMarkdown(project,phase,item,String(result));
+ if(old?.title===title&&old?.result===String(result)&&old?.markdown===markdown)return project;
+ const product={id:old?.id||uid(),type:'phase-product',phase,catalogId:itemId,title,result:String(result),markdown,status:'concept',updatedAt:now()};
  return {...project,products:[...project.products.filter(x=>x!==old),product],updatedAt:now()};
 }
 export function refreshPhaseProducts(project){
  return {...project,products:project.products.map(prod=>{
   const item=catalog[prod.phase]?.find(x=>x.id===prod.catalogId);
-  return item&&typeof prod.result==='string'?{...prod,title:productName(item,project.sector),markdown:productMarkdown(project,prod.phase,item,prod.result)}:prod;
+  if(!item||typeof prod.result!=='string')return prod;
+  const title=productName(item,project.sector),markdown=productMarkdown(project,prod.phase,item,prod.result);
+  return title===prod.title&&markdown===prod.markdown?prod:{...prod,title,markdown,updatedAt:now()};
  })};
 }
-export function filename(project,title,extension){return [project.name,project.year,title].filter(Boolean).join('_').replace(/[^\p{L}\p{N}_]+/gu,'_').slice(0,130)+'.'+extension;}
+// Version dates and revision numbers remain stable for unchanged exports.
+export function versionDate(date=new Date()){
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+}
+function fingerprint(text){
+ let a=2166136261,b=0x9e3779b9;
+ for(let i=0;i<text.length;i++){a=Math.imul(a^text.charCodeAt(i),16777619);b=Math.imul(b^text.charCodeAt(i),0x85ebca6b);}
+ return text.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16);
+}
+export function exportContent(project){
+ const {exportVersions,...content}=project;
+ return JSON.stringify(content,null,2);
+}
+export function registerExport(project,key,content,date=versionDate()){
+ const previous=project.exportVersions?.[key],hash=fingerprint(content);
+ if(previous?.hash===hash&&Number.isInteger(previous.version)&&previous.version>0&&/^\d{4}-\d{2}-\d{2}$/.test(previous.date))return {project,info:previous};
+ const info={date,version:Number.isInteger(previous?.version)&&previous.version>0?previous.version+1:1,hash};
+ return {project:{...project,exportVersions:{...project.exportVersions,[key]:info}},info};
+}
+export function filename(project,title,extension,info={date:versionDate(),version:1}){
+ const safe=value=>String(value??'').replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().replace(/\.+$/,'');
+ const sector=sectors[project.sector]?.name||safe(project.sector).toUpperCase();
+ const name=safe(project.name).slice(0,100),label=safe(title).toLocaleLowerCase('nl-NL').slice(0,75);
+ return [info.date,sector,name,project.year,label,'v'+String(info.version).padStart(2,'0')].filter(Boolean).join(' ')+'.'+extension;
+}

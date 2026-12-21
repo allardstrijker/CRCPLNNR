@@ -108,11 +108,53 @@
               "type": "string"
             }
           }
+        },
+        "productSources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
     },
     "sources": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      }
     },
     "goals": {
       "type": "array"
@@ -122,6 +164,30 @@
     },
     "legacy": {
       "type": "object"
+    },
+    "exportVersions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "date",
+          "version",
+          "hash"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hash": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

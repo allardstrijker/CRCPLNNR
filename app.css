@@ -150,3 +150,25 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 .section-body .field:has(textarea[rows="5"]) textarea{min-height:140px}
 .section-body .actions{margin-top:14px}
 @media(max-width:760px){.section-disclosure>summary{padding:15px 16px}.section-body{padding:16px}.section-disclosure{margin-bottom:12px}}
+.source-group{margin-top:20px;display:grid;gap:12px}
+.source-card{padding:14px;border:1px solid var(--line);border-radius:8px;display:grid;gap:8px;min-width:0}
+.source-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.source-heading>div:first-child{min-width:0;flex:1}
+.source-heading .actions{margin-top:0}
+.source-url{font-size:.875rem;overflow-wrap:anywhere;color:var(--primary)}
+.source-preview>summary{cursor:pointer;color:var(--primary);font-weight:600;min-height:40px;padding:8px 0}
+.source-preview pre{margin:4px 0;max-height:300px;white-space:pre-wrap;overflow-wrap:anywhere}
+.source-form{border:1px solid var(--line);border-radius:8px;background:#f7fafb;padding:16px;margin-top:16px}
+.product-source-disclosure{box-shadow:none;margin:16px 0}
+.product-source-disclosure>summary{font-size:.95rem;min-height:48px;padding:12px 14px}
+.product-source-disclosure>.section-body{padding:14px}
+.source-choices{display:grid;gap:7px;margin:12px 0}
+.source-choices legend{margin-bottom:6px;color:var(--ink);font-weight:680}
+.source-option span{min-width:0;overflow-wrap:anywhere}
+.source-option small{display:block;font-size:.78rem;font-weight:450}
+.general-project-data{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.general-project-data .data-list{flex:1;min-width:0}
+.phase-navigation.above{margin:0 0 16px}
+.phase-navigation.below{margin-top:20px}
+.phase-navigation .btn{min-width:96px}
+@media(max-width:760px){.general-project-data{display:block}.general-project-data>.btn{margin-top:14px}.source-heading{display:block}.source-heading .actions{margin-top:12px}.source-form{padding:12px}.phase-navigation .btn{flex:1}}

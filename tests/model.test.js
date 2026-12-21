@@ -46,3 +46,59 @@ test('earlier concrete products provide reusable source text',()=>{
  p=savePhaseProduct(p,'opleiding','opleidingsdoelen','De student analyseert een casus.');
  assert.equal(requirementValue(p,'cursus','Opleidingsdoelen').value,'De student analyseert een casus.');
 });
+
+import {saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,filename,versionDate} from '../model.js';
+test('date and sector aware filenames, stable versions and safe names',()=>{
+ let p=createProject('hbo','IB',2026);
+ const date=versionDate(new Date('2026-12-21T18:30:00Z'));
+ assert.equal(date,'2026-12-21');
+ const first=registerExport(p,'project-details',projectMarkdown(p),date);
+ assert.equal(filename(first.project,'Projectgegevens','md',first.info),'2026-12-21 HBO IB 2026 projectgegevens v01.md');
+ const unchanged=registerExport(first.project,'project-details',projectMarkdown(first.project),'2026-12-22');
+ assert.equal(unchanged.info.version,1);assert.equal(unchanged.info.date,date);
+ const changed=registerExport(unchanged.project,'project-details','Gewijzigde inhoud','2026-12-22');
+ assert.equal(changed.info.version,2);assert.equal(changed.info.date,'2026-12-22');
+ assert.equal(filename(changed.project,'Toetsplan','md',changed.info),'2026-12-22 HBO IB 2026 toetsplan v02.md');
+ const json1=registerExport(changed.project,'project',exportContent(changed.project),date);
+ const json2=registerExport(json1.project,'project',exportContent(json1.project),date);
+ assert.equal(json2.info.version,1);assert.ok(!filename({...p,name:'IB / A: B'},'Project','json').includes('/'));
+});
+test('source created in a later phase can be edited without losing references',()=>{
+ let p=createProject('hbo','IB',2026);
+ p=saveSource(p,'opleiding',{title:'Beroepsprofiel',url:'https://voorbeeld.nl',note:'2026',content:'Oorspronkelijke passage'});
+ const id=p.sources[0].id,ref='source:'+id;
+ assert.equal(p.sources[0].phase,'opleiding');
+ p=setProductSources(p,'cursus','toetsplan',[ref]);
+ p=savePhaseProduct(p,'cursus','toetsplan','Concept toetsplan');
+ assert.match(p.products.find(x=>x.catalogId==='toetsplan').markdown,/Oorspronkelijke passage/);
+ p=refreshPhaseProducts(saveSource(p,'cursus',{title:'Gewijzigd beroepsprofiel',url:'https://voorbeeld.nl/nieuw',note:'2027',content:'Nieuwe passage'},id));
+ assert.equal(p.sources[0].id,id);assert.equal(p.sources[0].phase,'opleiding');
+ assert.deepEqual(getProductSources(p,'cursus','toetsplan'),[ref]);
+ const md=p.products.find(x=>x.catalogId==='toetsplan').markdown;
+ assert.match(md,/Gewijzigd beroepsprofiel/);assert.match(md,/Nieuwe passage/);assert.doesNotMatch(md,/Oorspronkelijke passage/);
+ p=refreshPhaseProducts(removeSource(p,id));assert.deepEqual(getProductSources(p,'cursus','toetsplan'),[]);assert.doesNotMatch(p.products.find(x=>x.catalogId==='toetsplan').markdown,/Nieuwe passage/);
+});
+test('generated or manual product results become selectable sources, excluding future results and cycles',()=>{
+ let p=createProject('hbo','IB',2026);
+ p=savePhaseProduct(p,'opleiding','opleidingsdoelen','Doel A');
+ p=savePhaseProduct(p,'cursus','toetsplan','Toetsplan A');
+ p=savePhaseProduct(p,'cursus','toetsmatrijs','Toetsmatrijs A');
+ const goals=p.products.find(x=>x.catalogId==='opleidingsdoelen'),plan=p.products.find(x=>x.catalogId==='toetsplan'),matrix=p.products.find(x=>x.catalogId==='toetsmatrijs');
+ assert.ok(sourceEntries(p).some(x=>x.ref==='product:'+goals.id));
+ assert.ok(!availableProductSources(p,'opleiding','opleidingsdoelen').some(x=>x.ref==='product:'+plan.id));
+ assert.ok(!availableProductSources(p,'cursus','toetsplan').some(x=>x.ref==='product:'+plan.id));
+ p=setProductSources(p,'cursus','toetsplan',['product:'+goals.id,'product:'+matrix.id]);
+ assert.ok(!availableProductSources(p,'cursus','toetsmatrijs').some(x=>x.ref==='product:'+plan.id));
+ p=refreshPhaseProducts(p);assert.match(p.products.find(x=>x.id===plan.id).markdown,/Toetsmatrijs A/);
+ p=refreshPhaseProducts(savePhaseProduct(p,'opleiding','opleidingsdoelen','Doel B'));
+ assert.match(p.products.find(x=>x.id===plan.id).markdown,/Doel B/);
+ assert.match(sourceMarkdown(p),/Doel B/);
+ const restored=validateProject(JSON.parse(JSON.stringify(p)));assert.deepEqual(getProductSources(restored,'cursus','toetsplan'),['product:'+goals.id,'product:'+matrix.id]);
+});
+test('legacy products can be edited and reused',()=>{
+ const raw={schemaVersion:1,id:'old',title:'Oud project',sector:'hbo',year:'2026',records:[{id:'one',title:'Doelen',level:'opleiding',result:'Resultaat'}]};
+ let p=validateProject(raw);p=editLegacyProduct(p,'one','Bijgewerkte doelen','Nieuwe inhoud');
+ assert.equal(sourceEntries(p)[0].title,'Bijgewerkte doelen');
+ p=setProductSources(p,'cursus','toetsplan',['product:one']);p=savePhaseProduct(p,'cursus','toetsplan','Concept');
+ assert.match(p.products.find(x=>x.catalogId==='toetsplan').markdown,/Nieuwe inhoud/);
+});

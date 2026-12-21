@@ -13,3 +13,9 @@ Projecten uit de eerdere lokale opslag worden gelezen zonder oude gegevens te ve
 Start een lokale webserver vanuit de repository, bijvoorbeeld `python3 -m http.server 8000`. Voer de modeltests uit met `npm test`. GitHub Pages wordt via Actions gepubliceerd.
 
 Het oude Startplan wordt niet meer aangeboden in de interface. Bestaande Startplan gegevens blijven behouden in de JSON. Productselecties kunnen worden gewijzigd zonder bestaande resultaten te wissen.
+
+## Bronnen en versies
+
+Het bronnenregister is projectbreed en in elke fase beschikbaar. Bronnen kunnen worden toegevoegd, aangepast en verwijderd. Uitgewerkte producten en overgenomen producten verschijnen als productbronnen. Per product kan de gebruiker externe bronnen en beschikbare producten uit eerdere of dezelfde fase kiezen. De keuze wordt als verwijzing opgeslagen en de actuele broninhoud wordt meegenomen in de Markdown uitvoer. Zelfverwijzingen en circulaire productkeuzes worden voorkomen.
+
+Exports krijgen de naam `JJJJ-MM-DD SECTOR Opleidingsnaam Jaar productnaam v01.md` (of `.json`). Bij gewijzigde inhoud wordt bij de volgende export een nieuwe versie geregistreerd; ongewijzigde inhoud houdt dezelfde datum en versie. De versiegegevens worden in het project opgeslagen. Bestanden blijven lokaal, en er is geen automatische AI generatie of broncontrole.
