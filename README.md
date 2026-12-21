@@ -23,3 +23,5 @@ Exports krijgen de naam `JJJJ-MM-DD SECTOR Opleidingsnaam Jaar productnaam v01.m
 ## Producttoelichtingen
 
 De productnaam in de keuzelijst is een standaard ingeklapte toelichting; het selectievakje blijft een afzonderlijke bediening. Voor alle 54 ontwikkelproducten en twee startproducten toont CRCPLNNR een definitie, doel, doelgroep, toepassingsplaats, gebruik, begrippen, format, illustratief voorbeeld en waar passend bronlinks. De tekst wordt aangepast aan PO, VO, MBO, HBO of WO. De formats zijn ontwerphulpen en geen vastgestelde voorschriften. Controleer de geldende kaders, lokale afspraken en cohortgegevens. Ook bij gekozen producten is de toelichting beschikbaar.
+
+Definities, begrippen en overige toelichtingen gebruiken uitsluitend algemene onderwijscontext en sectorterminologie. Opleidingsnamen, concrete thema’s, leerjaren, toetsvormen en studielast van het fictieve voorbeeld worden uitsluitend in het afzonderlijke voorbeeldblok verwerkt.

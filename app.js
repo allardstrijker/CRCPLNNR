@@ -1,6 +1,6 @@
-import {productGuidance} from './guidance.js?v=7';
-import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=7';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=7';
+import {productGuidance} from './guidance.js?v=8';
+import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=8';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=8';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}

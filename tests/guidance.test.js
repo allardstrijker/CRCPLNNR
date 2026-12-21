@@ -37,3 +37,14 @@ test('sector names, source terms, and audiences reflect educational context',()=
  assert.match(productGuidance('toetsvorm','wo').example,/onderzoeksopdracht/);
  assert.match(productGuidance('profiel','hbo').definition,/de opleiding/);
 });
+
+test('definitions and glossary are independent of illustrative courses, topics and situations',()=>{
+ const illustrative=/Facility Management|Mbo Verpleegkunde|Psychologie|Geschiedenis|Rekenen en wiskunde|breuken|propedeuse|havo 3|patiëntoverdracht|verduurzamingsadvies|gebouwcasus|onderzoeksinterpretatie|\b[56] EC\b|\bvoorbeeld(?:en)?\b|\bbijvoorbeeld\b|\bzoals\b/i;
+ for(const id of ids)for(const sector of Object.keys(sectors)){
+  const guidance=productGuidance(id,sector);
+  for(const definition of [guidance.definition,...guidance.terms.map(term=>term.definition)])assert.doesNotMatch(definition,illustrative,id+' '+sector+' '+definition);
+ }
+ assert.equal(productGuidance('vakanalyse','hbo').definition,'Een systematische analyse van de kennis, vaardigheden, attitude en toepassingssituaties die relevant zijn voor de opleiding.');
+ assert.match(productGuidance('vakanalyse','po').definition,/het leergebied/);
+ assert.match(productGuidance('vakanalyse','vo').definition,/het vakgebied/);
+});
