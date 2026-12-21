@@ -1,0 +1,18 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "title":"CRCPLNNR Project","type":"object",
+ "required":["schemaVersion","id","sector","name","year","products","planned","context","sources","goals","relationships"],
+ "properties":{
+  "schemaVersion":{"const":2},
+  "id":{"type":"string","minLength":1},
+  "sector":{"type":"string","enum":["po","vo","mbo","hbo","wo"]},
+  "name":{"type":"string","minLength":1,"maxLength":160},
+  "year":{"type":"string","pattern":"^[1-9][0-9]{3}$"},
+  "createdAt":{"type":"string","format":"date-time"},
+  "updatedAt":{"type":"string","format":"date-time"},
+  "activePhase":{"type":"string"},
+  "planned":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},
+  "products":{"type":"array","items":{"type":"object","required":["id","type","title","markdown"],"properties":{"id":{"type":"string"},"type":{"type":"string"},"title":{"type":"string"},"markdown":{"type":"string"}}}},
+  "context":{"type":"object"},"sources":{"type":"array"},"goals":{"type":"array"},"relationships":{"type":"array"},"legacy":{"type":"object"}
+ }
+}

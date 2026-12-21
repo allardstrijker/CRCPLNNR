@@ -1,9 +1,7 @@
-name: Publish demo
+name: Deploy CRCPLNNR
 on:
   push:
     branches: [main]
-    paths:
-      - CRCPLNNR-v0.3.0.zip
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,25 +18,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Extract release and run tests
-        run: |
-          mkdir release
-          unzip -q CRCPLNNR-v0.3.0.zip -d release
-          npm --prefix release test
+      - run: npm test
       - run: |
-          mkdir -p _site/docs
-          cp release/{index.html,app.css,app.js,extended.js,model.js,catalog.js,manifest.webmanifest,sw.js,app-icon.svg,README.md,.nojekyll} _site/
-          cp release/docs/*.md _site/docs/
+          mkdir -p _site/schemas
+          cp index.html app.css app.js catalog.js model.js sw.js .nojekyll _site/
+          cp schemas/project.schema.json _site/schemas/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
   deploy:
-    needs: build
-    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
     steps:
       - name: Deploy
         id: deployment
