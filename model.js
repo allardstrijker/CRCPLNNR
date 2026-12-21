@@ -1,4 +1,4 @@
-import {sectors, phases, catalog, productName, phaseName} from './catalog.js';
+import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=5';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -69,5 +69,58 @@ export function saveProduct(project,type,title,markdown){
  const old=project.products.find(x=>x.type===type);
  const product={id:old?.id||uid(),type,phase:'start',title,markdown,status:'concept',updatedAt:now()};
  return {...project,products:[...project.products.filter(x=>x.type!==type),product],updatedAt:now()};
+}
+// Inputs are saved per phase. Earlier matching information can be edited locally
+// without changing the source phase or applying it to unrelated project contexts.
+const inputGroup = key => ['Landelijke doelen','Strategische thema’s','Opleidingsdoelen','Cursusdoelen','Cursusnaam','Leerjaar','Toetsbeleid','Relevante bronnen','Bronnenregister','Toetsvorm','Toetsplan','Toetsmatrijs','Lesdoelen','Onderwerpen','Beginsituatie','KVA'].includes(key);
+export function requirementValue(project,phase,key){
+ const saved=project.context?.phaseInputs||{};
+ const own=saved[phase];
+ if(own&&Object.hasOwn(own,key)&&typeof own[key]==='string')return {value:own[key],from:phase};
+ if(inputGroup(key)){
+  const index=phases.findIndex(x=>x.id===phase);
+  for(const previous of phases.slice(0,index).reverse()){
+   const value=saved[previous.id]?.[key];
+   if(typeof value==='string'&&value.trim())return {value,from:previous.id};
+  }
+ }
+ const matchingProductId={'Landelijke doelen':'landelijke-doelen','Opleidingsdoelen':'opleidingsdoelen','Cursusdoelen':'cursusdoelen','Strategische thema’s':'themas','Toetsplan':'toetsplan','Toetsvorm':'toetsvorm','Toetsmatrijs':'toetsmatrijs','Lesdoelen':'lesdoelen','Leerlijnen':'leerlijnen','Onderwerpen':'onderwerpen'}[key];
+ if(matchingProductId){
+  const prod=project.products.find(x=>x.catalogId===matchingProductId&&typeof x.result==='string'&&x.result.trim()&&phases.findIndex(y=>y.id===x.phase)<=phases.findIndex(y=>y.id===phase));
+  if(prod)return {value:prod.result,from:prod.phase};
+ }
+ if(['Bronnenregister','Relevante bronnen'].includes(key)&&project.sources.length)return {value:project.sources.map(s=>s.title+(s.url?' | '+s.url:'')).join('\n'),from:'start'};
+ if(key==='Ontwerpvraag'&&clean(project.context?.designQuestion))return {value:project.context.designQuestion,from:'start'};
+ return {value:'',from:null};
+}
+export function setRequirement(project,phase,key,value){
+ if(!catalog[phase]?.some(x=>x.requirements.includes(key)))throw Error('Onbekende informatievereiste.');
+ const inputs=project.context?.phaseInputs||{};
+ return {...project,context:{...project.context,phaseInputs:{...inputs,[phase]:{...inputs[phase],[key]:String(value)}}},updatedAt:now()};
+}
+export function requirementSections(phase,selected){
+ const options=catalog[phase]||[], chosen=options.filter(p=>selected.includes(p.id));
+ const common=new Set(['Doelgroep en niveau','Landelijke doelen','Strategische thema’s','Opleidingsdoelen','Cursusdoelen','Cursusnaam','Leerjaar','Toetsbeleid','Cohort of geldigheidsjaar','Doelgroep','Omvang','Lesdoelen','Voorkennis','Tijd en middelen','Relevante bronnen','Bronnenregister']);
+ const all=[...new Set(chosen.flatMap(p=>p.requirements))];
+ const general=all.filter(key=>common.has(key)||options.filter(p=>p.requirements.includes(key)).length>1);
+ return {general,products:chosen.map(product=>({...product,specific:product.requirements.filter(key=>!general.includes(key))}))};
+}
+export function productMarkdown(project,phase,item,result){
+ const info=item.requirements.map(key=>{const {value}=requirementValue(project,phase,key);return '**'+requirementName(key,project.sector)+':**\n\n'+(value.trim()||'Nog niet ingevuld.');}).join('\n\n');
+ return '# '+productName(item,project.sector)+'\n\n'+projectMarkdown(project).replace('# Projectgegevens\n\n','')+'\n## Vereiste informatie\n\n'+info+'\n\n## Resultaat\n\n'+(result.trim()||'Nog niet uitgewerkt.')+'\n';
+}
+export function savePhaseProduct(project,phase,itemId,result){
+ const item=catalog[phase]?.find(x=>x.id===itemId);
+ if(!item)throw Error('Onbekend product.');
+ const old=project.products.find(x=>x.phase===phase&&x.catalogId===itemId);
+ const title=productName(item,project.sector);
+ const product={id:old?.id||uid(),type:'phase-product',phase,catalogId:itemId,title,result:String(result),markdown:productMarkdown(project,phase,item,String(result)),status:'concept',updatedAt:now()};
+ return {...project,products:[...project.products.filter(x=>x!==old),product],updatedAt:now()};
+}
+export function refreshPhaseProducts(project){
+ return {...project,products:project.products.map(prod=>{
+  const item=catalog[prod.phase]?.find(x=>x.id===prod.catalogId);
+  return item&&typeof prod.result==='string'?{...prod,title:productName(item,project.sector),markdown:productMarkdown(project,prod.phase,item,prod.result)}:prod;
+ })};
 }
 export function filename(project,title,extension){return [project.name,project.year,title].filter(Boolean).join('_').replace(/[^\p{L}\p{N}_]+/gu,'_').slice(0,130)+'.'+extension;}

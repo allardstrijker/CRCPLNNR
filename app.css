@@ -128,3 +128,25 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 }
 @media(max-width:360px){.topbar .brand span{display:none}.actions .btn{flex:1}.card-title{align-items:start;flex-wrap:wrap}.sector-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+.section-disclosure{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:14px;min-width:0;box-shadow:var(--shadow)}
+.section-disclosure>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;min-height:54px;font-weight:720;font-size:1.08rem;cursor:pointer;line-height:1.35;overflow-wrap:anywhere}
+.section-disclosure>summary::-webkit-details-marker{display:none}
+.section-disclosure>summary:hover{background:#f7fafb;border-radius:var(--radius)}
+.section-disclosure[open]>summary{border-bottom:1px solid var(--line);background:#f7fafb;border-radius:var(--radius) var(--radius) 0 0}
+.toggle-text{font-size:.82rem;font-weight:600;white-space:nowrap;color:var(--primary)}
+.toggle-text::after{content:"Open"}
+.section-disclosure[open]>summary>.toggle-text::after{content:"Sluit"}
+.section-body{padding:20px;min-width:0}
+.section-body .product-options{margin:0}
+.section-body .product-options legend{font-weight:500;color:var(--muted);font-size:.875rem;margin-bottom:12px}
+.general-inputs{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+.general-inputs h3,.product-reference h3{margin-bottom:5px}
+.general-inputs .field:last-child{margin-bottom:0}
+.phase-products>h2{font-size:1.13rem;margin:24px 0 12px}
+.phase-products>.helper{margin-top:12px}
+.product-disclosure>summary{font-size:1rem}
+.product-reference{padding:12px 14px;background:#f2f6f7;border-radius:8px;margin-bottom:18px}
+.section-body textarea{min-height:88px}
+.section-body .field:has(textarea[rows="5"]) textarea{min-height:140px}
+.section-body .actions{margin-top:14px}
+@media(max-width:760px){.section-disclosure>summary{padding:15px 16px}.section-body{padding:16px}.section-disclosure{margin-bottom:12px}}

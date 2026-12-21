@@ -1,15 +1,16 @@
-import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,startplanMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now} from './model.js';
+import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=5';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts} from './model.js?v=5';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
-let library=readLibrary(storage), projects=library.projects, active=null, screen='home', phase='start', editor=null, draft=null, timer;
+let library=readLibrary(storage), projects=library.projects, active=null, screen='home', phase='start', draft=null, timer;
+const opened=new Map();
 function el(tag,props={},...children){
  const node=document.createElement(tag);
  for(const [key,value] of Object.entries(props)){
   if(key==='class')node.className=value;
   else if(key.startsWith('on'))node.addEventListener(key.slice(2),value);
-  else if(key==='checked'||key==='disabled'||key==='required')node[key]=value;
+  else if(key==='checked'||key==='disabled'||key==='required'||key==='open')node[key]=value;
   else if(value!==undefined&&value!==null)node.setAttribute(key,value);
  }
  for(const child of children.flat(Infinity))if(child!==null&&child!==undefined)node.append(child instanceof Node?child:document.createTextNode(String(child)));
@@ -28,13 +29,12 @@ function store(show=false){
 }
 function refreshProducts(project){
  let q=project;
- if(q.context?.designQuestion)q=saveProduct(q,'startplan','Startplan',startplanMarkdown(q,q.context.designQuestion));
  if(q.sources.length||q.products.some(x=>x.type==='sources'))q=saveProduct(q,'sources','Bronnenregister',sourceMarkdown(q));
- return q;
+ return refreshPhaseProducts(q);
 }
 function replaceProject(project,show=false){active=project;projects=projects.map(x=>x.id===project.id?project:x);return store(show);}
-function openProject(project){active=project;phase=project.activePhase||'start';editor=null;if(needsDetails(project)){draft={sector:project.sector,name:project.name,year:project.year};screen='edit';}else{screen='workspace';store();}render(true);}
-function goHome(){active=null;screen='home';editor=null;draft=null;store();render(true);}
+function openProject(project){active=project;phase=project.activePhase||'start';if(needsDetails(project)){draft={sector:project.sector,name:project.name,year:project.year};screen='edit';}else{screen='workspace';store();}render(true);}
+function goHome(){active=null;screen='home';draft=null;store();render(true);}
 function download(content,name,type){
  const url=URL.createObjectURL(new Blob([content],{type})),a=el('a',{href:url,download:name});
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -93,7 +93,7 @@ function detailForm(){
   e.preventDefault();try{
    const project=editing?refreshProducts(updateDetails(active,draft.sector,draft.name,draft.year)):createProject(draft.sector,draft.name,draft.year);
    if(editing)replaceProject(project,true);else{projects.push(project);active=project;store(true);}
-   phase='start';screen='workspace';editor=null;draft=null;render(true);
+   phase='start';screen='workspace';draft=null;render(true);
   }catch(err){notify(err.message);}
  }});
  const sectorsField=el('fieldset',{},el('legend',{},'Sector'),el('div',{class:'sector-grid'},Object.entries(sectors).map(([id,sector])=>el('label',{class:'sector-option'},el('input',{type:'radio',name:'sector',value:id,checked:draft.sector===id,onchange:()=>{draft.sector=id;render();main.querySelector('input[name=sector][value='+id+']')?.focus();}}),sector.name,el('small',{},sector.full)))));
@@ -107,7 +107,7 @@ function detailForm(){
  form.append(el('div',{class:'form-actions'},btn('Terug',cancel,'secondary'),s?el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Start project'):null));
  root.append(form);return root;
 }
-function setPhase(id){phase=id;editor=null;replaceProject({...active,activePhase:id});render(true);}
+function setPhase(id){phase=id;replaceProject({...active,activePhase:id});render(true);}
 function nav(){
  return el('aside',{class:'sidebar'},h(2,'Fasen'),el('nav',{class:'phase-nav','aria-label':'Fasen'}, phases.map(item=>el('button',{type:'button','aria-current':phase===item.id?'step':null,onclick:()=>setPhase(item.id)},phaseName(item.id,active.sector)))));
 }
@@ -116,42 +116,150 @@ function mobileNav(){
 }
 function editDetails(){screen='edit';draft={sector:active.sector,name:active.name,year:active.year};render(true);}
 function productRow(title,description,buttons){return el('div',{class:'product-row'},el('div',{},h(3,title),p(description,'helper')),actions(buttons));}
-function productCard(type,title,description){
- const result=active.products.find(x=>x.type===type);
- return productRow(title,description,[btn(result?'Bewerken':'Ontwikkelen',()=>{editor=type;render();document.getElementById('product-editor')?.scrollIntoView({block:'nearest'});},'secondary'),result?btn('Markdown',()=>downloadMarkdown(result.title,result.markdown),'secondary'):null]);
-}
-function startEditor(){
- const section=card();section.id='product-editor';
- if(editor==='startplan'){
-  section.append(h(2,'Startplan'));
-  const question=field('Ontwerpvraag','design-question',{tag:'textarea',required:true,placeholder:'Bijv. Hoe bouwen we AI vaardigheid op in het eerste leerjaar?'});
-  question.control.value=active.context?.designQuestion||'';
-  section.append(el('form',{onsubmit:e=>{e.preventDefault();const q=question.control.value.trim();if(!q){notify('Vul de ontwerpvraag in.');return;}const next={...active,context:{...active.context,designQuestion:q}};replaceProject(refreshProducts(next),true);editor=null;render();}},question.box,actions(el('button',{class:'btn',type:'submit'},'Opslaan'),btn('Annuleren',()=>{editor=null;render();},'secondary'))));
- }else if(editor==='sources'){
-  section.append(h(2,'Bronnenregister'),p('Voeg een bron toe. De inhoud en juistheid worden in dit concept niet automatisch gecontroleerd.','helper'));
-  if(active.sources.length)section.append(el('div',{class:'product-list'},active.sources.map(s=>productRow(s.title,s.url||s.note||'Aangeleverd',btn('Verwijder',()=>{const next={...active,sources:active.sources.filter(x=>x.id!==s.id)};replaceProject(saveProduct(next,'sources','Bronnenregister',sourceMarkdown(next)),true);render();},'secondary')))));
-  const title=field('Titel','source-title',{type:'text',required:true,placeholder:'Bijv. Landelijk opleidingsprofiel'});
-  const url=field('URL (optioneel)','source-url',{type:'url',placeholder:'https://voorbeeld.nl'});
-  const note=field('Toelichting (optioneel)','source-note',{tag:'textarea',placeholder:'Bijv. Geldt voor cohort 2027'});
-  section.append(el('form',{onsubmit:e=>{e.preventDefault();if(!title.control.value.trim()){notify('Vul de titel van de bron in.');return;}const next={...active,sources:[...active.sources,{id:uid(),title:title.control.value.trim(),url:url.control.value.trim(),note:note.control.value.trim(),status:'aangeleverd'}]};replaceProject(refreshProducts(next),true);render();}},title.box,url.box,note.box,actions(el('button',{class:'btn',type:'submit'},'Bron toevoegen'),btn('Gereed',()=>{editor=null;render();},'secondary'))));
- }
+function disclosure(title,key,content,defaultOpen=false,cls=''){
+ const section=el('details',{class:'section-disclosure '+cls,open:opened.has(key)?opened.get(key):defaultOpen,ontoggle:e=>{if(e.target.isConnected)opened.set(key,e.target.open);}},
+  el('summary',{},el('span',{},title),el('span',{class:'toggle-text','aria-hidden':'true'})),el('div',{class:'section-body'},content));
  return section;
 }
+function sourceEditor(){
+ const current=active.products.find(x=>x.type==='sources');
+ const title=field('Titel','source-title',{type:'text',required:true,placeholder:'Bijv. Landelijk opleidingsprofiel'});
+ const url=field('URL (optioneel)','source-url',{type:'url',placeholder:'https://voorbeeld.nl'});
+ const note=field('Toelichting (optioneel)','source-note',{tag:'textarea',placeholder:'Bijv. Geldt voor cohort 2027'});
+ return [
+  active.sources.length?el('div',{class:'product-list'},active.sources.map(s=>productRow(s.title,s.url||s.note||'Aangeleverd',btn('Verwijder',()=>{const next={...active,sources:active.sources.filter(x=>x.id!==s.id)};replaceProject(refreshProducts(next),true);render();},'secondary')))):null,
+  el('form',{onsubmit:e=>{e.preventDefault();if(!title.control.value.trim()){notify('Vul de titel van de bron in.');return;}const next={...active,sources:[...active.sources,{id:uid(),title:title.control.value.trim(),url:url.control.value.trim(),note:note.control.value.trim(),status:'aangeleverd'}]};replaceProject(refreshProducts(next),true);render();}},
+    title.box,url.box,note.box,actions(el('button',{class:'btn',type:'submit'},'Bron toevoegen'),current?btn('Download Markdown',()=>downloadMarkdown(current.title,current.markdown),'secondary'):null)),
+  p('Bronnen worden opgeslagen in het project. De inhoud wordt niet automatisch gecontroleerd.','helper')
+ ];
+}
 function dataItem(label,value){return el('div',{},el('dt',{},label),el('dd',{},value));}
-function startContent(){
+function projectData(){
  const s=sectors[active.sector];
- const base=card(el('div',{class:'card-title'},h(2,'Projectgegevens'),btn('Bewerken',editDetails,'secondary')),el('dl',{class:'data-list'},dataItem(s.label,active.name),dataItem('Sector',s.name),dataItem('Jaar',active.year)),el('div',{class:'export-row'},btn('Markdown',()=>downloadMarkdown('Projectgegevens',projectMarkdown(active)),'secondary')));
- const products=card(h(2,'Producten'),p('Kies wat je in deze fase wilt vastleggen.','helper'),el('div',{class:'product-list',style:'margin-top:14px'},productCard('startplan','Startplan','Ontwerpvraag en gekozen producten.'),productCard('sources','Bronnenregister','Bronnen die je in latere fasen kunt hergebruiken.')));
- const old=active.products.filter(x=>!['startplan','sources'].includes(x.type));
- return [base,products,editor?startEditor():null,old.length?card(h(2,'Overgenomen producten'),el('div',{class:'product-list',style:'margin-top:14px'},old.map(x=>productRow(x.title,'Opgeslagen product',btn('Markdown',()=>downloadMarkdown(x.title,x.markdown),'secondary'))))):null,storagePanel(true)];
+ return el('dl',{class:'data-list'},dataItem(s.label,active.name),dataItem('Sector',s.name),dataItem('Jaar',active.year));
+}
+function startContent(){
+ const base=card(el('div',{class:'card-title'},h(2,'Projectgegevens'),btn('Bewerken',editDetails,'secondary')),projectData(),el('div',{class:'export-row'},btn('Download Markdown',()=>downloadMarkdown('Projectgegevens',projectMarkdown(active)),'secondary')));
+ const old=active.products.filter(x=>x.type==='legacy');
+ return [base,disclosure('Bronnenregister',active.id+':sources',sourceEditor()),old.length?disclosure('Overgenomen producten',active.id+':legacy',el('div',{class:'product-list'},old.map(x=>productRow(x.title,'Opgeslagen product',btn('Download Markdown',()=>downloadMarkdown(x.title,x.markdown),'secondary'))))):null,storagePanel(true)];
+}
+const examples={
+ 'Strategische thema’s':'Bijv. digitale geletterdheid, duurzaamheid',
+ 'Landelijke doelen':'Bijv. de relevante doelen uit het landelijke profiel',
+ 'Opleidingsdoelen':'Bijv. de student verantwoordt gemaakte beroepskeuzes',
+ 'Cursusdoelen':'Bijv. de student beoordeelt de betrouwbaarheid van informatie',
+ 'Cursusnaam':'Bijv. Digitale geletterdheid en AI',
+ 'Leerjaar':'Bijv. leerjaar 2',
+ 'Toetsbeleid':'Bijv. toetsing is individueel en criteriumgericht',
+ 'Cohort of geldigheidsjaar':'Bijv. 2027',
+ 'Doelgroep':'Bijv. studenten in het eerste leerjaar',
+ 'Omvang':'Bijv. 5 EC of 40 lesuren',
+ 'Lesdoelen':'Bijv. de leerling legt twee oorzaken uit',
+ 'Voorkennis':'Bijv. de basisbegrippen zijn eerder behandeld',
+ 'Tijd en middelen':'Bijv. 50 minuten, laptop en casus',
+ 'Relevante bronnen':'Bijv. een landelijk profiel met titel en URL',
+ 'Bronnenregister':'Bijv. titel, URL en versie van de bron',
+ 'Toetsvorm':'Bijv. casustoets',
+ 'Toetscontext':'Bijv. digitaal en individueel',
+ 'Afnamecontext':'Bijv. BYOD, 90 minuten, individueel',
+ 'Doelgroep en niveau':'Bijv. studenten in leerjaar 1 op propedeuseniveau',
+ 'Cursusdoelen of opleidingsdoelen':'Bijv. de student past een beroepsrichtlijn toe',
+ 'Niveau en weging':'Bijv. Knows How, 30 procent',
+ 'Ontwerpvraag':'Bijv. hoe bouwen we kritisch denken op?',
+ 'Gekozen werkvorm':'Bijv. debat in kleine groepen',
+ 'Onderwerpen':'Bijv. privacy, informatievaardigheden',
+ 'Toetsmatrijs':'Bijv. doel, niveau, aantal items en weging',
+ 'Geselecteerde kaders':'Bijv. DigComp 2.2',
+ 'Relevante landelijke bronnen':'Bijv. titel en URL van het landelijke opleidingsprofiel',
+ 'Officiële doeltekst en bron':'Bijv. citeer het relevante kerndoel met zijn bronverwijzing',
+ 'Vak of beroepscontext':'Bijv. zorgverlening in een multidisciplinair team',
+ 'Kernwaarden':'Bijv. toegankelijkheid en professionele autonomie',
+ 'Toekomstbeeld':'Bijv. studenten werken zelfstandig en verantwoord met digitale middelen',
+ 'Organisatiedoel':'Bijv. toegankelijk onderwijs bieden',
+ 'Looptijd en middelen':'Bijv. 2027 tot 2030, ontwikkeluren voor docenten',
+ 'Onderwijsvisie':'Bijv. leren vindt plaats in authentieke beroepssituaties',
+ 'Lokale afspraken':'Bijv. een vast toetsmoment per onderwijsperiode',
+ 'Afbakening':'Bijv. digitale informatievaardigheden in het eerste leerjaar',
+ 'Bronpassages':'Bijv. de relevante passage uit een landelijk profiel',
+ 'Onderwerpen en subonderwerpen':'Bijv. AI geletterdheid, privacy en bronkritiek',
+ 'Beoogd eindniveau':'Bijv. zelfstandig handelen op het niveau van een startbekwame professional',
+ 'Leerjaren':'Bijv. leerjaar 1 tot en met 4',
+ 'Beginsituatie':'Bijv. basiskennis aanwezig, beperkte praktijkervaring',
+ 'Programma':'Bijv. vier onderwijsperiodes met elk drie cursussen',
+ 'Bestaande regeling':'Bijv. de OER van studiejaar 2026/2027',
+ 'Cohort':'Bijv. instroom september 2027',
+ 'Lokale regels':'Bijv. afspraken over aanwezigheid en herkansing',
+ 'Beschikbare producten':'Bijv. opleidingsprofiel, leerlijnen en toetsprogramma',
+ 'Bestaande cursusdoelen':'Bijv. de student analyseert een beroepssituatie',
+ 'Vakinhoud en bronnen':'Bijv. beroepsrichtlijn en vakliteratuur',
+ 'Bewijs en criteria':'Bijv. een adviesrapport met criteria voor onderbouwing',
+ 'Leerstof':'Bijv. hoofdstuk 3 over methodisch handelen',
+ 'Toetsduur':'Bijv. 90 minuten',
+ 'Toets':'Bijv. de oorspronkelijke casustoets',
+ 'Herkansingsafspraken':'Bijv. een vergelijkbare nieuwe casus',
+ 'Toetsinstrumenten':'Bijv. toetsmatrijs, toetsvragen en beoordelingsformulier',
+ 'Uitvoeringsafspraken':'Bijv. surveillanteninstructie en beschikbare hulpmiddelen',
+ 'Omvang en planning':'Bijv. acht weken met twee contacturen per week',
+ 'Aantal lessen':'Bijv. zes bijeenkomsten',
+ 'Beschikbare tijd':'Bijv. 120 minuten per week',
+ 'Inhoud':'Bijv. bronbeoordeling en argumentatie',
+ 'Lesonderwerp':'Bijv. herkennen van misleidende informatie',
+ 'Lesduur en locatie':'Bijv. 50 minuten in een leslokaal',
+ 'KVA':'Bijv. kennis van bronnen, vaardigheid in beoordelen, kritische attitude',
+ 'Succescriteria':'Bijv. twee bronnen vergelijken en de keuze onderbouwen',
+ 'Leeractiviteit':'Bijv. groepsopdracht met peerfeedback',
+ 'Bronmateriaal':'Bijv. een praktijkcasus en een voorbeeldrapport',
+ 'Lesplan':'Bijv. lesdoelen, introductie, oefening en afsluiting',
+ 'Feedback':'Bijv. observaties en verbeterpunten van medestudenten',
+ 'Lesdoel of cursusdoel':'Bijv. de deelnemer onderbouwt een keuze',
+ 'Lesdoel':'Bijv. de leerling formuleert een onderbouwde mening',
+ 'Groepsgrootte':'Bijv. 24 deelnemers',
+ 'Tijd':'Bijv. 30 minuten',
+ 'Toepassingscontext':'Bijv. een realistische cliëntsituatie'
+};
+function requirementField(key,id){
+ const value=requirementValue(active,phase,key);
+ const label=requirementName(key,active.sector);
+ const short=['Cursusnaam','Leerjaar','Cohort of geldigheidsjaar','Omvang','Lesduur en locatie','Toetsduur','Aantal lessen'].includes(key);
+ const control=field(label,id,{tag:short?'input':'textarea',type:short?'text':undefined,rows:short?undefined:3,placeholder:requirementName(examples[key]||'Bijv. de relevante '+label.toLowerCase()+' voor dit product',active.sector),oninput:e=>{
+  replaceProject(refreshProducts(setRequirement(active,phase,key,e.target.value)));
+  if(value.from&&value.from!==phase){const hint=document.getElementById(id+'-origin');if(hint)hint.textContent='Opgeslagen in deze fase.';}
+ }});
+ control.control.value=value.value;
+ if(value.from&&value.from!==phase)control.box.append(el('p',{id:id+'-origin',class:'helper'},'Overgenomen uit '+phaseName(value.from,active.sector)+'. Je kunt dit hier aanpassen.'));
+ return control.box;
+}
+function phaseProduct(item,general,scope){
+ const name=productName(item,active.sector),stored=active.products.find(x=>x.phase===phase&&x.catalogId===item.id);
+ const shared=item.requirements.filter(key=>general.includes(key));
+ const result=field('Resultaat','result-'+item.id,{tag:'textarea',rows:5,placeholder:'Schrijf of plak de uitwerking als Markdown.',oninput:e=>replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,e.target.value)))});
+ result.control.value=stored?.result||'';
+ return disclosure(name,scope+':product:'+item.id,[
+  shared.length?el('div',{class:'product-reference'},h(3,'Uit algemene informatie'),p(shared.map(key=>requirementName(key,active.sector)).join(' · '),'helper')):null,
+  item.specific.length?el('section',{},h(3,'Vereiste informatie'),item.specific.map((key,i)=>requirementField(key,'req-'+item.id+'-'+i))):null,
+  result.box,
+  actions(btn('Download Markdown',()=>{
+   // Export the current requirements and manually saved result as a concept.
+   replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,result.control.value)));
+   const saved=active.products.find(x=>x.phase===phase&&x.catalogId===item.id);
+   downloadMarkdown(saved.title,saved.markdown);
+  },'secondary'))
+ ],false,'product-disclosure');
 }
 function futureContent(){
- const options=catalog[phase]||[], selected=active.planned[phase]||[];
- const list=el('div',{class:'product-options'},options.map(item=>el('label',{class:'product-option'},el('input',{type:'checkbox',checked:selected.includes(item.id),onchange:e=>{
+ const options=catalog[phase]||[],selected=active.planned[phase]||[],scope=active.id+':'+phase;
+ const {general,products}=requirementSections(phase,selected);
+ const generalSection=disclosure('Algemene informatie',scope+':general',[
+  projectData(),
+  general.length?el('section',{class:'general-inputs'},h(3,'Vereiste informatie'),p('Vul dit eenmaal in voor de gekozen producten.','helper'),general.map((key,i)=>requirementField(key,'general-'+i))):null
+ ],true);
+ const picks=disclosure('Producten kiezen',scope+':choices',el('fieldset',{class:'product-options'},el('legend',{},'Kies een of meer producten.'),options.map(item=>el('label',{class:'product-option'},el('input',{id:'choice-'+item.id,type:'checkbox',checked:selected.includes(item.id),onchange:e=>{
   const current=active.planned[phase]||[],updated=e.target.checked?[...current,item.id]:current.filter(id=>id!==item.id);
+  if(e.target.checked){opened.set(scope+':general',true);opened.set(scope+':product:'+item.id,true);}
   replaceProject(refreshProducts(setPlan(active,phase,updated)),true);render();
- }}),productName(item,active.sector))));
- return [card(h(2,'Producten'),p('Kies de producten die je later wilt ontwikkelen. Je keuzes worden opgeslagen.'),list,selected.length?el('div',{class:'requirements'},h(2,'Vereiste informatie'),selected.map(id=>{const item=options.find(x=>x.id===id);return el('section',{style:'margin-top:14px'},h(3,productName(item,active.sector)),el('ul',{},item.requirements.map(x=>el('li',{},requirementName(x,active.sector)))));}),p('Sector, '+sectors[active.sector].label.toLowerCase()+' en jaar worden uit de projectgegevens hergebruikt.','helper')):null),el('div',{class:'notice'},'Concept: in deze fase kun je producten selecteren en de vereiste informatie bekijken. Invoeren en ontwikkelen volgt in een volgende versie.')];
+  document.getElementById('choice-'+item.id)?.focus({preventScroll:true});
+ }}),productName(item,active.sector)))),true);
+ return [generalSection,picks,products.length?el('section',{class:'phase-products'},h(2,'Gekozen producten'),products.map(item=>phaseProduct(item,general,scope)),p('De invoer en resultaten worden automatisch in dit project opgeslagen. Resultaten worden handmatig uitgewerkt.','helper')):null];
 }
 function workspace(){
  const i=phases.findIndex(x=>x.id===phase);
