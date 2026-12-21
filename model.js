@@ -1,4 +1,4 @@
-import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=8';
+import {sectors, phases, catalog, productName, phaseName, requirementName} from './catalog.js?v=9';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);

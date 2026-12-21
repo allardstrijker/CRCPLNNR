@@ -1,12 +1,16 @@
-import {productGuidance} from './guidance.js?v=8';
-import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=8';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=8';
+import {defaultInstructions,promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION} from './prompts.js?v=9';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,MODELS} from './gemini.js?v=9';
+import {productGuidance} from './guidance.js?v=9';
+import {sectors,phases,catalog,phaseName,productName,requirementName} from './catalog.js?v=9';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,savePhaseProduct,refreshPhaseProducts,saveSource,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=9';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
 let library=readLibrary(storage), projects=library.projects, active=null, screen='home', phase='start', draft=null, timer;
 const opened=new Map();
 let sourceDraft=null,legacyDraft=null;
+let gemini=readGeminiSettings(storage);
+const generationJobs=new Map(),generatedDrafts=new Map();
 function el(tag,props={},...children){
  const node=document.createElement(tag);
  for(const [key,value] of Object.entries(props)){
@@ -322,6 +326,7 @@ function requirementField(key,id){
  const short=['Cursusnaam','Leerjaar','Cohort of geldigheidsjaar','Omvang','Lesduur en locatie','Toetsduur','Aantal lessen'].includes(key);
  const control=field(label,id,{tag:short?'input':'textarea',type:short?'text':undefined,rows:short?undefined:3,placeholder:requirementName(examples[key]||'Bijv. de relevante '+label.toLowerCase()+' voor dit product',active.sector),oninput:e=>{
   replaceProject(refreshProducts(setRequirement(active,phase,key,e.target.value)));
+  syncPromptPreviews();
   if(value.from&&value.from!==phase){const hint=document.getElementById(id+'-origin');if(hint)hint.textContent='Opgeslagen in deze fase.';}
  }});
  control.control.value=value.value;
@@ -349,16 +354,128 @@ function productSourceSelector(item,scope){
  ],false,'product-source-disclosure');
  selector.dataset.productSourcePicker=item.id;return selector;
 }
+
+function geminiSettings(){
+ const previous=$('gemini-settings');if(previous)previous.remove();
+ const hasKey=Boolean(gemini.key);
+ const dialog=el('dialog',{id:'gemini-settings',class:'gemini-dialog','aria-labelledby':'gemini-title'});
+ const password=field('Gemini API sleutel','gemini-key',{type:'password',autocomplete:'off',spellcheck:'false',placeholder:hasKey?'Voer een nieuwe sleutel in om te wijzigen':'Plak je eigen API sleutel',required:!hasKey});
+ const select=el('select',{id:'gemini-model',name:'gemini-model'},MODELS.map(m=>{const o=el('option',{value:m.id},m.label);o.selected=m.id===gemini.model;return o;}));
+ const error=el('p',{class:'notice',role:'alert',hidden:'hidden'});
+ const close=()=>dialog.close();
+ const form=el('form',{onsubmit:e=>{
+  e.preventDefault();try{
+   gemini=saveGeminiSettings(storage,password.control.value.trim()||gemini.key,select.value);
+   password.control.value='';close();render();notify('Gemini instellingen lokaal opgeslagen.');
+  }catch(err){error.textContent=err.message;error.hidden=false;}
+ }},el('h2',{id:'gemini-title'},'Gemini instellingen'),
+ p(hasKey?'Je eigen sleutel is opgeslagen in deze browser.':'Vul je eigen Gemini API sleutel in om producten te genereren.'),
+ password.box,el('div',{class:'field'},el('label',{for:'gemini-model'},'Model'),select),
+ p('De sleutel blijft in de lokale browseropslag op dit apparaat; niet in projecten, downloads of GitHub. Browseropslag is niet versleuteld. Gebruik alleen een eigen, beperkte sleutel op een vertrouwd apparaat.','helper'),
+ p('Bij genereren worden de prompt, relevante projectgegevens en gekozen bronnen naar Google Gemini verzonden. Gebruik geen persoonsgegevens of vertrouwelijke informatie. Gebruik kan kosten meebrengen.','helper'),
+ el('p',{},el('a',{href:'https://aistudio.google.com/apikey',target:'_blank',rel:'noopener noreferrer'},'Sleutel maken in Google AI Studio')),
+ error,actions(el('button',{class:'btn',type:'submit'},'Opslaan'),btn('Sluiten',close,'secondary'),hasKey?btn('Sleutel verwijderen',()=>{
+  try{removeGeminiKey(storage);gemini={...gemini,key:''};close();render();notify('Gemini sleutel verwijderd uit deze browser.');}
+  catch{error.textContent='Verwijderen uit de browseropslag is niet gelukt.';error.hidden=false;}
+ },'secondary'):null));
+ dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();password.control.focus();
+}
+const generationKey=(projectId,phaseId,itemId)=>projectId+':'+phaseId+':'+itemId;
+function promptSnapshot(item){
+ const built=buildProductPrompt(active,phase,item.id);
+ return {...built,full:SYSTEM_INSTRUCTION+'\n\n'+built.prompt};
+}
+function syncPromptPreviews(){
+ if(screen!=='workspace'||!active)return;
+ for(const panel of document.querySelectorAll('[data-prompt-panel]')){
+  if(!panel.open)continue;
+  const item=catalog[phase]?.find(p=>p.id===panel.dataset.promptPanel);if(!item)continue;
+  const snapshot=promptSnapshot(item);
+  const summary=panel.querySelector('[data-prompt-summary]');
+  if(summary)summary.textContent=(snapshot.missing.length?'Nog aan te vullen: '+snapshot.missing.join(', ')+'. Gemini kan een voorlopig concept maken.':'Alle informatievelden voor dit product zijn ingevuld.')+' Geselecteerde bronnen: '+snapshot.sourceCount+'.';
+  const inspect=panel.querySelector('[data-full-prompt]');
+  if(inspect?.open)inspect.querySelector('pre').textContent=snapshot.full;
+ }
+}
+async function copyPrompt(item){
+ try{await navigator.clipboard.writeText(promptSnapshot(item).full);notify('Volledige prompt gekopieerd.');}
+ catch{notify('Kopiëren is niet gelukt. Open de volledige prompt en selecteer de tekst.');}
+}
+async function generateProduct(item){
+ if(!gemini.key){geminiSettings();return;}
+ const projectId=active.id,phaseId=phase,key=generationKey(projectId,phaseId,item.id);
+ if(generationJobs.has(key))return;
+ const snapshot=promptSnapshot(item),controller=new AbortController(),model=gemini.model;
+ if(!snapshot.data||!snapshot.prompt.trim())return;
+ generationJobs.set(key,{controller,model});
+ opened.set(projectId+':'+phaseId+':prompt:'+item.id,true);
+ render();
+ const timeout=setTimeout(()=>controller.abort(),180000);
+ try{
+  const result=await generateWithGemini({key:gemini.key,model,prompt:snapshot.prompt,systemInstruction:SYSTEM_INSTRUCTION,signal:controller.signal});
+  generatedDrafts.set(key,{...result,model,prompt:snapshot.prompt,createdAt:now()});
+  if(active?.id===projectId&&phase===phaseId)notify('Gemini concept ontvangen. Controleer en neem het resultaat over.');
+ }catch(err){
+  if(active?.id===projectId&&phase===phaseId)notify(err.name==='AbortError'?'Generatie gestopt of tijdslimiet bereikt.':err.message);
+ }finally{
+  clearTimeout(timeout);generationJobs.delete(key);
+  if(screen==='workspace'&&active?.id===projectId&&phase===phaseId)render();
+ }
+}
+function promptPanel(item,scope){
+ const key=generationKey(active.id,phase,item.id),job=generationJobs.get(key),generated=generatedDrafts.get(key);
+ const draftValue=promptOverride(active,phase,item.id)??defaultInstructions(phase,item.id,active.sector);
+ const editor=field('Productprompt','prompt-'+item.id,{tag:'textarea',rows:8,oninput:e=>{
+  replaceProject(savePrompt(active,phase,item.id,e.target.value));syncPromptPreviews();
+ }});
+ editor.control.value=draftValue;
+ const full=el('details',{class:'full-prompt','data-full-prompt':'',ontoggle:e=>{if(e.target.open&&e.target.isConnected)e.target.querySelector('pre').textContent=promptSnapshot(item).full;}},el('summary',{},'Volledige prompt bekijken'),el('pre',{},''));
+ const existing=active.products.find(p=>p.phase===phase&&p.catalogId===item.id)?.result||'';
+ const sameInput=generated?generated.prompt===promptSnapshot(item).prompt:true;
+ const generatedPreview=generated?field('Gemini concept','gemini-draft-'+item.id,{tag:'textarea',rows:12,oninput:e=>generated.text=e.target.value}):null;
+ if(generatedPreview)generatedPreview.control.value=generated.text;
+ const panel=disclosure('Prompt en Gemini',scope+':prompt:'+item.id,[
+  p('De prompt gebruikt de actuele informatievelden van dit product, overgenomen gegevens en gekozen bronnen. Pas de opdracht zo nodig aan.','helper'),
+  editor.box,actions(btn('Herstel standaardprompt',()=>{
+   replaceProject(savePrompt(active,phase,item.id,null));render();notify('Standaardprompt hersteld.');
+  },'secondary'),btn('Kopieer volledige prompt',()=>copyPrompt(item),'secondary')),
+  el('p',{class:'helper','data-prompt-summary':''},''),full,
+  el('div',{class:'gemini-run'},p('Model: '+(MODELS.find(m=>m.id===gemini.model)?.label||gemini.model),'helper'),
+   p('De volledige prompt wordt naar Google Gemini verzonden. Controleer broninhoud, verwijder persoonsgegevens en houd rekening met mogelijke kosten.','helper'),
+   actions(
+    el('button',{type:'button',class:'btn',disabled:!!job,onclick:()=>generateProduct(item)},job?'Gemini genereert…':'Genereer met Gemini'),
+    job?btn('Stop',()=>job.controller.abort(),'secondary'):btn(gemini.key?'Gemini instellingen':'Gemini sleutel invoeren',geminiSettings,'secondary')
+   ),
+   job?p('Wacht op het antwoord. Je kunt de generatie stoppen.','helper'):null
+  ),
+  generated?el('section',{class:'gemini-result'},h(3,'Gegenereerd concept'),
+   p('Model: '+(MODELS.find(m=>m.id===generated.model)?.label||generated.model)+'. Controleer het concept voordat je het opslaat als resultaat.','helper'),
+   generated.partial?p('Let op: Gemini heeft de uitvoerlimiet bereikt. Het concept is mogelijk onvolledig.','notice'):null,
+   !sameInput?p('De projectinformatie of prompt is sinds de generatie gewijzigd. Controleer of het concept nog aansluit.','notice'):null,
+   generatedPreview.box,actions(btn(existing?'Vervang resultaat':'Neem over als resultaat',()=>{
+    if(!generated.text.trim()){notify('Het concept is leeg.');return;}
+    if(existing&&!window.confirm('Wil je het bestaande resultaat vervangen door dit concept?'))return;
+    replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,generated.text)),true);
+    generatedDrafts.delete(key);render();notify('Resultaat opgeslagen en beschikbaar als productbron.');
+   }),btn('Concept verwerpen',()=>{generatedDrafts.delete(key);render();},'secondary')),
+   p('Het concept wordt pas als product opgeslagen wanneer je het overneemt.','helper')
+  ):null
+ ],false,'product-prompt-disclosure');
+ panel.dataset.promptPanel=item.id;
+ panel.addEventListener('toggle',()=>{if(panel.open&&panel.isConnected)syncPromptPreviews();});
+ return panel;
+}
+
 function phaseProduct(item,general,scope){
  const name=productName(item,active.sector),stored=active.products.find(x=>x.phase===phase&&x.catalogId===item.id);
  const shared=item.requirements.filter(key=>general.includes(key));
- const result=field('Resultaat','result-'+item.id,{tag:'textarea',rows:5,placeholder:'Schrijf of plak de uitwerking als Markdown.',oninput:e=>{replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,e.target.value)));syncSourcePanels();}});
+ const result=field('Resultaat','result-'+item.id,{tag:'textarea',rows:5,placeholder:'Schrijf of plak de uitwerking als Markdown.',oninput:e=>{replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,e.target.value)));syncSourcePanels();syncPromptPreviews();}});
  result.control.value=stored?.result||'';
  return disclosure(name,scope+':product:'+item.id,[
   productHelp(item.id,'Toelichting '+name,scope+':selected:'+item.id,'inside-help'),
   shared.length?el('div',{class:'product-reference'},h(3,'Uit algemene informatie'),p(shared.map(key=>requirementName(key,active.sector)).join(' · '),'helper')):null,
   item.specific.length?el('section',{},h(3,'Vereiste informatie'),item.specific.map((key,i)=>requirementField(key,'req-'+item.id+'-'+i))):null,
-  productSourceSelector(item,scope),result.box,
+  productSourceSelector(item,scope),promptPanel(item,scope),result.box,
   actions(btn('Download Markdown',()=>{
    // Export the current requirements and manually saved result as a concept.
    replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,result.control.value)));
@@ -384,7 +501,7 @@ function futureContent(){
   }});
   return el('div',{class:'product-choice'},el('label',{class:'product-check',title:'Kies '+name},check),productHelp(item.id,name,scope+':choice:'+item.id,'choice-help'));
  })),true);
- return [generalSection,sourcesDisclosure(),picks,products.length?el('section',{class:'phase-products'},h(2,'Gekozen producten'),products.map(item=>phaseProduct(item,general,scope)),p('De invoer en resultaten worden automatisch in dit project opgeslagen. Resultaten worden handmatig uitgewerkt.','helper')):null];
+ return [generalSection,sourcesDisclosure(),picks,products.length?el('section',{class:'phase-products'},h(2,'Gekozen producten'),products.map(item=>phaseProduct(item,general,scope)),p('De invoer, aangepaste prompts en overgenomen resultaten worden automatisch in dit project opgeslagen. Resultaten blijven bewerkbaar en beschikbaar als productbron.','helper')):null];
 }
 function phaseNavigation(index,position){
  const previous=el('button',{class:'btn secondary',type:'button',disabled:index===0,onclick:()=>setPhase(phases[index-1].id)},'Vorige');
@@ -397,8 +514,9 @@ function workspace(){
  return el('div',{class:'workspace'},nav(),content);
 }
 function render(scroll=false){
- top.replaceChildren();if(screen!=='home')top.append(el('button',{class:'top-link',type:'button',onclick:goHome},'Projecten'));
+ top.replaceChildren();top.append(el('button',{class:'top-link',type:'button',onclick:geminiSettings},gemini.key?'Gemini instellingen':'Gemini sleutel'));if(screen!=='home')top.append(el('button',{class:'top-link',type:'button',onclick:goHome},'Projecten'));
  main.replaceChildren(screen==='home'?home():screen==='list'?list():screen==='new'||screen==='edit'?detailForm():workspace());
+ syncPromptPreviews();
  if(scroll){window.scrollTo(0,0);main.focus({preventScroll:true});}
 }
 $('home').addEventListener('click',goHome);

@@ -117,6 +117,12 @@
               "type": "string"
             }
           }
+        },
+        "productPrompts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       }
     },
