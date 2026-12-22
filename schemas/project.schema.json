@@ -93,6 +93,9 @@
           },
           "result": {
             "type": "string"
+          },
+          "courseId": {
+            "type": "string"
           }
         }
       }
@@ -231,6 +234,12 @@
               "notes",
               "checkedAt"
             ]
+          },
+          "requiredFor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
@@ -267,6 +276,52 @@
           }
         }
       }
+    },
+    "courses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "year": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "load": {
+            "type": "string"
+          },
+          "assessment": {
+            "type": "string"
+          },
+          "goals": {
+            "type": "string"
+          },
+          "originalCode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "activeCourseId": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   }
 }

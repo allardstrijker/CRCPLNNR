@@ -1,16 +1,16 @@
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=12';
-import {markdownToHtml} from './markdown.js?v=12';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=12';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,MODELS} from './gemini.js?v=12';
-import {productGuidance} from './guidance.js?v=12';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,requiredProductIds,productDependencies} from './catalog.js?v=12';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,dependencyResults,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent} from './model.js?v=12';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=13';
+import {markdownToHtml,normalizeMarkdown} from './markdown.js?v=13';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=13';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,MODELS} from './gemini.js?v=13';
+import {productGuidance} from './guidance.js?v=13';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,requiredProductIds,productDependencies} from './catalog.js?v=13';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,setPlan,filename,uid,now,requirementValue,setRequirement,requirementSections,dependencyResults,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,productKey,getPlan,getPhaseProduct,saveCourse,addCourses,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes} from './model.js?v=13';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
 let library=readLibrary(storage), projects=library.projects, active=null, screen='home', phase='start', draft=null, timer;
 const opened=new Map();
-let sourceDraft=null,legacyDraft=null;
+let sourceDraft=null,legacyDraft=null,courseDraft=null;
 let gemini=readGeminiSettings(storage);
 const generationJobs=new Map(),generatedDrafts=new Map();
 function el(tag,props={},...children){
@@ -36,13 +36,13 @@ function store(show=false){
  catch{notify('Opslaan in de browser is niet gelukt. Download je project als JSON.');return false;}
 }
 function refreshProducts(project){
- let q=refreshPhaseProducts(migrateProductInputs(project));
+ let q=refreshPhaseProducts(migrateCourseScopes(migrateProductInputs(project)));
  if(sourceEntries(q).length||q.products.some(x=>x.type==='sources'))q=saveProduct(q,'sources','Bronnen',sourceMarkdown(q));
  return q;
 }
 function replaceProject(project,show=false){active=project;projects=projects.map(x=>x.id===project.id?project:x);return store(show);}
-function openProject(project){sourceDraft=null;legacyDraft=null;active=project;phase=project.activePhase||'start';if(needsDetails(project)){draft={sector:project.sector,name:project.name,year:project.year};screen='edit';}else{screen='workspace';replaceProject(refreshProducts(active));}render(true);}
-function goHome(){sourceDraft=null;legacyDraft=null;active=null;screen='home';draft=null;store();render(true);}
+function openProject(project){sourceDraft=null;legacyDraft=null;courseDraft=null;active=project;phase=project.activePhase||'start';if(needsDetails(project)){draft={sector:project.sector,name:project.name,year:project.year};screen='edit';}else{screen='workspace';replaceProject(refreshProducts(active));}render(true);}
+function goHome(){sourceDraft=null;legacyDraft=null;courseDraft=null;active=null;screen='home';draft=null;store();render(true);}
 function download(content,name,type){
  const url=URL.createObjectURL(new Blob([content],{type})),a=el('a',{href:url,download:name});
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -125,9 +125,9 @@ function detailForm(){
  form.append(el('div',{class:'form-actions'},btn('Terug',cancel,'secondary'),s?el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Start project'):null));
  root.append(form);return root;
 }
-function setPhase(id){phase=id;sourceDraft=null;legacyDraft=null;replaceProject({...active,activePhase:id});render(true);}
+function setPhase(id){phase=id;sourceDraft=null;legacyDraft=null;courseDraft=null;replaceProject({...active,activePhase:id});render(true);}
 function nextPhase(id){
- const dialog=el('dialog',{class:'gemini-dialog','aria-labelledby':'next-save-title'},h(2,'Project opslaan?'),p('Wil je vóór de volgende fase een JSON bestand opslaan? Je gegevens worden ook automatisch bewaard in deze browser.'),sourceDraft||legacyDraft?p('Je hebt nog een niet opgeslagen bronbewerking. Kies Annuleren om deze eerst op te slaan.','notice'):null,actions(
+ const dialog=el('dialog',{class:'gemini-dialog','aria-labelledby':'next-save-title'},h(2,'Project opslaan?'),p('Wil je vóór de volgende fase een JSON bestand opslaan? Je gegevens worden ook automatisch bewaard in deze browser.'),sourceDraft||legacyDraft||courseDraft?p('Je hebt nog een niet opgeslagen bewerking. Kies Annuleren om deze eerst op te slaan.','notice'):null,actions(
   btn('Download JSON en verder',()=>{dialog.close();downloadProject();setPhase(id);}),
   btn('Verder zonder download',()=>{dialog.close();setPhase(id);},'secondary'),
   btn('Annuleren',()=>dialog.close(),'secondary')));
@@ -217,10 +217,11 @@ function sourceForm(){
  }
  onlineOptions.append(el('label',{class:'source-auto'},auto,'Automatisch inlezen bij genereren'),p('Openbare webpagina’s en pdf’s kunnen via de AI dienst worden opgehaald. Bestanden achter een login, betaalmuur en sommige bestandsformaten zijn niet toegankelijk. Plak dan de relevante tekst. De URL en broninhoud kunnen naar de AI dienst worden verzonden; gebruik geen vertrouwelijke links. Inlezen kan kosten met zich meebrengen.','helper'),readButton);
  refreshStatus();
+ const required=el('details',{class:'product-source-disclosure'},el('summary',{},'Voorwaardelijk voor producten'),p('Vink producten aan waarvoor deze bron altijd wordt voorgeselecteerd.','helper'),Object.entries(catalog).map(([ph,items])=>el('details',{},el('summary',{},phaseName(ph,active.sector)),el('fieldset',{class:'source-choices'},items.map(item=>el('label',{class:'product-option source-option'},el('input',{type:'checkbox',checked:(d.requiredFor||[]).includes(item.id),onchange:e=>{d.requiredFor=e.target.checked?[...new Set([...(d.requiredFor||[]),item.id])]:(d.requiredFor||[]).filter(id=>id!==item.id);}}),el('span',{},productName(item,active.sector))))))));
  return el('form',{id:'source-form',class:'source-form',onsubmit:e=>{
   e.preventDefault();if(reading)return;
   try{const next=saveSource(active,d.phase,d,d.id);sourceDraft=null;replaceProject(refreshProducts(next),true);render();}catch(err){notify(err.message);}
- }},h(3,editing?'Bron bewerken':'Bron toevoegen'),title.box,url.box,status,onlineOptions,note.box,content.box,actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
+ }},h(3,editing?'Bron bewerken':'Bron toevoegen'),title.box,url.box,status,onlineOptions,note.box,content.box,required,actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
 }
 function editProductSource(product){
  sourceDraft=null;
@@ -228,10 +229,11 @@ function editProductSource(product){
   legacyDraft={id:product.id,title:product.title,markdown:product.markdown};opened.set(active.id+':sources',true);render();document.getElementById('legacy-title')?.focus();return;
  }
  phase=product.phase;
- const chosen=active.planned[phase]||[];
- opened.set(active.id+':'+phase+':product:'+product.catalogId,true);
- opened.set(active.id+':'+phase+':saved:'+product.catalogId,true);
- opened.set(active.id+':'+phase+':resultedit:'+product.catalogId,true);
+ if(product.courseId)replaceProject(selectCourse(active,product.courseId));
+ const chosen=getPlan(active,phase),scope=active.id+':'+phaseKey(active,phase);
+ opened.set(scope+':product:'+product.catalogId,true);
+ opened.set(scope+':saved:'+product.catalogId,true);
+ opened.set(scope+':resultedit:'+product.catalogId,true);
  replaceProject(setPlan(active,phase,[...chosen,product.catalogId]));
  render(true);document.getElementById('result-view-'+product.catalogId)?.scrollIntoView({block:'center'});
 }
@@ -257,7 +259,7 @@ function sourceEditor(){
   }))):p('Nog geen bronnen toegevoegd.','helper'),
   internal.length?el('section',{class:'source-group'},h(3,'Productbronnen'),el('div',{class:'product-list'},internal.map(entry=>{
    const prod=active.products.find(p=>'product:'+p.id===entry.ref);
-   return sourceCard(entry,[btn('Bewerken',()=>editProductSource(prod),'secondary'),btn('Download Markdown',()=>downloadMarkdown(prod.title,active.products.find(p=>p.id===prod.id).markdown,'product:'+prod.id),'secondary')]);
+   return sourceCard(entry,[btn('Bewerken',()=>editProductSource(prod),'secondary'),btn('Download Markdown',()=>downloadMarkdown(courseProductTitle(prod),active.products.find(p=>p.id===prod.id).markdown,'product:'+prod.id),'secondary')]);
   }))):null,
   legacyDraft?legacyForm():null,
   p('Open een brontitel voor de URL, inhoud en leesstatus. Geselecteerde openbare URLs worden vóór generatie ingelezen als automatisch inlezen is aangevinkt. Opgehaalde bronnotities blijven in het project beschikbaar.','helper')
@@ -275,12 +277,11 @@ function sourcesDisclosure(){
 function syncSourcePanels(){
  const register=document.querySelector('[data-register] > .section-body');
  if(register)register.replaceChildren(...sourceEditor().filter(Boolean));
- const scope=active.id+':'+phase;
+ const scope=active.id+':'+phaseKey(active,phase);
  for(const panel of document.querySelectorAll('[data-product-source-picker]')){
   const item=catalog[phase]?.find(p=>p.id===panel.dataset.productSourcePicker);
   if(!item)continue;
   const fresh=productSourceSelector(item,scope);
-  fresh.open=panel.open;
   panel.replaceWith(fresh);
  }
 }
@@ -375,12 +376,13 @@ function requirementField(key,id){
  if(value.from&&value.from!==phase)control.box.append(el('p',{id:id+'-origin',class:'helper'},'Overgenomen uit '+phaseName(value.from,active.sector)+'. Je kunt dit hier aanpassen.'));
  return control.box;
 }
-function openCanonicalResult(id){
+function openCanonicalResult(id,courseId=null){
  const location=productLocation(id);if(!location)return;
- const target=location.phase,scope=active.id+':'+target;
+ if(courseId)replaceProject(selectCourse(active,courseId));
+ const target=location.phase,scope=active.id+':'+phaseKey(active,target);
  sourceDraft=null;legacyDraft=null;phase=target;
  opened.set(scope+':product:'+id,true);opened.set(scope+':saved:'+id,true);opened.set(scope+':resultedit:'+id,true);
- replaceProject(setPlan(active,target,[...(active.planned[target]||[]),id]));render(true);
+ replaceProject(setPlan(active,target,[...getPlan(active,target),id]));render(true);
  const editor=document.getElementById('result-'+id);
  editor?.scrollIntoView({block:'center'});editor?.focus({preventScroll:true});
 }
@@ -391,13 +393,13 @@ function dependencyPanel(item,scope){
  const groups=productDependencies(phase,base);
  const content=el('div',{class:'dependency-list'},p('De actuele resultaten worden automatisch gebruikt. Vul een ontbrekend product eenmaal in, of genereer het daar.','helper'),groups.filter(g=>g.mode==='any').map(g=>p('Een of meer van: '+deps.filter(d=>g.ids.includes(d.id)).map(d=>d.title).join(', '),'helper')),deps.map(d=>el('div',{class:'dependency-row'},
   el('div',{},el('strong',{},d.title),p(phaseName(d.phase,active.sector)+' · '+(d.value?'Beschikbaar':'Nog niet ingevuld'),'helper')),
-  btn((d.value?'Open ':'Vul ')+d.title+(d.value?'':' in'),()=>openCanonicalResult(d.id),'secondary')
+  btn((d.value?'Open ':'Vul ')+d.title+(d.value?'':' in'),()=>openCanonicalResult(d.id,d.courseId),'secondary')
  )));
  const panel=disclosure('Gebruikte producten '+productName(item,active.sector),scope+':dependencies:'+item.id,content,false,'product-source-disclosure');
  panel.dataset.dependenciesFor=item.id;return panel;
 }
 function syncDependencyPanels(){
- const scope=active.id+':'+phase;
+ const scope=active.id+':'+phaseKey(active,phase);
  for(const panel of document.querySelectorAll('[data-dependencies-for]')){
   const item=catalog[phase]?.find(p=>p.id===panel.dataset.dependenciesFor);if(!item)continue;
   const fresh=dependencyPanel(item,scope);if(fresh){fresh.open=panel.open;panel.replaceWith(fresh);}
@@ -405,28 +407,28 @@ function syncDependencyPanels(){
 }
 function productSourceSelector(item,scope){
  const base=catalog[phase]?.find(p=>p.id===item.id)||item;
- const autoIds=new Set(requiredProductIds(phase,base)),automatic=availableProductSources(active,phase,item.id).filter(s=>s.kind==='Product'&&autoIds.has(s.catalogId));
- const available=availableProductSources(active,phase,item.id).filter(s=>!automatic.some(a=>a.ref===s.ref)),selected=getProductSources(active,phase,item.id);
- const chosenCount=selected.filter(ref=>available.some(s=>s.ref===ref)).length;
- const unavailable=selected.filter(ref=>!available.some(entry=>entry.ref===ref)&&!automatic.some(entry=>entry.ref===ref));
+ const autoRefs=new Set(dependencyResults(active,phase,base).filter(d=>d.value&&d.ref).map(d=>d.ref));
+ const available=availableProductSources(active,phase,item.id),selected=getProductSources(active,phase,item.id);
+ const chosenCount=available.filter(s=>selected.includes(s.ref)||autoRefs.has(s.ref)).length;
  const choices=(entries,title)=>entries.length?el('fieldset',{class:'source-choices'},el('legend',{},title),entries.map((entry,i)=>{
   const id='source-choice-'+phase+'-'+item.id+'-'+entry.kind+'-'+i;
-  return el('label',{class:'product-option source-option'},el('input',{id,type:'checkbox',checked:selected.includes(entry.ref),onchange:e=>{
+  const fixed=autoRefs.has(entry.ref)||entry.requiredFor?.includes(item.id);
+  return el('label',{class:'product-option source-option',title:fixed?'Voorwaardelijk: wordt automatisch gebruikt':null},el('input',{id,type:'checkbox',checked:fixed||selected.includes(entry.ref),disabled:fixed,onchange:e=>{
    const refs=getProductSources(active,phase,item.id),next=e.target.checked?[...refs,entry.ref]:refs.filter(ref=>ref!==entry.ref);
-   opened.set(scope+':sources:'+item.id,true);
    replaceProject(refreshProducts(setProductSources(active,phase,item.id,next)),true);render();
    document.getElementById(id)?.focus({preventScroll:true});
-  }}),el('span',{},entry.title));
+  }}),el('span',{},entry.title+(fixed?' (voorwaardelijk)':'')));
  })):null;
- const selector=disclosure('Bronnen voor '+productName(item,active.sector)+(chosenCount?' ('+chosenCount+')':''),scope+':sources:'+item.id,[
-  available.length?p('Selecteer aanvullende bronnen voor dit product.','helper'):p('Voeg zo nodig een bron toe bij Bronnen.','helper'),
-  automatic.length?p('Producten die al automatisch gebruikt worden, staan bij Gebruikte producten.','helper'):null,
+ const overview=['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen'].includes(item.id)&&(active.courses||[]).length;
+ const selector=el('section',{class:'visible-sources','data-product-source-picker':item.id},
+  h(4,'Bronnen voor '+productName(item,active.sector)),
+  p(available.length||overview?(chosenCount+(overview?1:0))+' van '+(available.length+(overview?1:0))+' bronnen geselecteerd. Voorwaardelijke bronnen worden automatisch gebruikt.':'Nog geen beschikbare bronnen. Voeg een bron toe of vul een voorwaardelijk product in.','helper'),
+  overview?el('label',{class:'product-option source-option'},el('input',{type:'checkbox',checked:true,disabled:true}),el('span',{},'Cursusoverzicht (voorwaardelijk)')):null,
   choices(available.filter(s=>s.kind==='Bron'),'Toegevoegde bronnen'),
   choices(available.filter(s=>s.kind==='Product'),'Productbronnen'),
-  unavailable.length?el('div',{class:'notice'},p('Een eerder gekozen bron is niet meer beschikbaar.'),btn('Niet beschikbare bronnen verwijderen',()=>{replaceProject(refreshProducts(setProductSources(active,phase,item.id,selected.filter(ref=>!unavailable.includes(ref)))),true);render();},'secondary')):null,
   btn('Naar Bronnen',()=>{opened.set(active.id+':sources',true);render();document.querySelector('[data-register]')?.scrollIntoView({block:'start'});},'secondary')
- ],false,'product-source-disclosure');
- selector.dataset.productSourcePicker=item.id;return selector;
+ );
+ return selector;
 }
 
 function geminiSettings(){
@@ -455,10 +457,10 @@ function geminiSettings(){
  dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();password.control.focus();
 }
 
-const generationKey=(projectId,phaseId,itemId)=>projectId+':'+phaseId+':'+itemId;
+const generationKey=(projectId,phaseId,itemId,courseId=active?.activeCourseId)=>projectId+':'+phaseId+':'+itemId+(courseScoped(phaseId)&&courseId?':'+courseId:'');
 function promptSnapshot(item,followup=''){
  const key=generationKey(active.id,phase,item.id);
- const latest=generatedDrafts.get(key)?.text??active.products.find(p=>p.phase===phase&&p.catalogId===item.id)?.result??'';
+ const latest=generatedDrafts.get(key)?.text??getPhaseProduct(active,phase,item.id)?.result??'';
  const built=buildProductPrompt(active,phase,item.id,followup?{followup,currentResult:latest}:{});
  return {...built,full:SYSTEM_INSTRUCTION+'\n\n'+built.prompt};
 }
@@ -501,14 +503,15 @@ async function copyPrompt(item,followup=''){
 }
 async function generateProduct(item,followup=''){
  if(!gemini.key){geminiSettings();return;}
- const projectId=active.id,phaseId=phase,key=generationKey(projectId,phaseId,item.id);
+ const projectId=active.id,phaseId=phase,courseId=active.activeCourseId,key=generationKey(projectId,phaseId,item.id,courseId);
+ const stillHere=()=>active?.id===projectId&&phase===phaseId&&(!courseScoped(phaseId)||active.activeCourseId===courseId);
  if(generationJobs.has(key))return;
  let snapshot=promptSnapshot(item,followup); const controller=new AbortController(),model=gemini.model,apiKey=gemini.key;
- let generationProject=active;const prior=generatedDrafts.get(key)?.text??active.products.find(p=>p.phase===phase&&p.catalogId===item.id)?.result??'';
+ let generationProject=active;const prior=generatedDrafts.get(key)?.text??getPhaseProduct(active,phase,item.id)?.result??'';
  const name=productName(item,active.sector);
  if(!snapshot.data||!snapshot.prompt.trim())return;
  generationJobs.set(key,{controller,model,followup:!!followup});
- if(followup)opened.set(projectId+':'+phaseId+':followup:'+item.id,true);
+ if(followup)opened.set(projectId+':'+phaseKey(generationProject,phaseId)+':followup:'+item.id,true);
  
  render();
  const timeout=setTimeout(()=>controller.abort(),180000);
@@ -536,12 +539,12 @@ async function generateProduct(item,followup=''){
   // A new response only replaces the previous draft after successful parsing.
   generatedDrafts.set(key,{...formatted,model,prompt:snapshot.prompt,followup,previousDraft:latest?{text:latest.text,warnings:latest.warnings,partial:latest.partial,prompt:latest.prompt,followup:latest.followup,model:latest.model,createdAt:latest.createdAt}:null,createdAt:now()});
   received=true;
-  if(active?.id===projectId&&phase===phaseId)notify(name+' gegenereerd. Controleer en neem het resultaat over.');
+  if(stillHere())notify(name+' gegenereerd. Controleer en neem het resultaat over.');
  }catch(err){
-  if(active?.id===projectId&&phase===phaseId)notify(err.name==='AbortError'?'Generatie gestopt of tijdslimiet bereikt.':err.message);
+  if(stillHere())notify(err.name==='AbortError'?'Generatie gestopt of tijdslimiet bereikt.':err.message);
  }finally{
   clearTimeout(timeout);generationJobs.delete(key);
-  if(screen==='workspace'&&active?.id===projectId&&phase===phaseId){
+  if(screen==='workspace'&&stillHere()){
    render();
    if(received)document.getElementById('generated-view-'+item.id)?.scrollIntoView({block:'start'});
   }
@@ -558,7 +561,7 @@ function promptPanel(item,scope){
  ],false,'product-prompt-disclosure');
  panel.dataset.promptPanel=item.id;
  panel.addEventListener('toggle',()=>{if(panel.open&&panel.isConnected)syncPromptPreviews();});
- const existing=active.products.find(p=>p.phase===phase&&p.catalogId===item.id)?.result?.trim();
+ const existing=getPhaseProduct(active,phase,item.id)?.result?.trim();
  const manual=btn(existing?'Bewerk '+name:'Vul '+name+' zelf in',()=>openCanonicalResult(item.id),'secondary');manual.dataset.manualFor=item.id;
  return el('div',{class:'generate-panel'},actions(manual,el('button',{type:'button',class:'btn',disabled:!!job,onclick:()=>generateProduct(item)},job&&!job.followup?'Genereren…':'Genereer '+name),job?btn('Stop',()=>job.controller.abort(),'secondary'):null),panel);
 }
@@ -573,10 +576,10 @@ function draftResultPanel(item,scope){
  const name=productName(item,active.sector),key=generationKey(active.id,phase,item.id);
  const generated=generatedDrafts.get(key),job=generationJobs.get(key);
  if(!generated)return null;
- const existing=active.products.find(p=>p.phase===phase&&p.catalogId===item.id)?.result||'';
+ const existing=getPhaseProduct(active,phase,item.id)?.result||'';
  const view=formattedResult(generated.text,'generated-view-'+item.id);
  return el('section',{class:'generated-product'},h(3,'Gegenereerd '+name),view,
-  editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=value,scope+':draftedit:'+item.id),
+  editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=normalizeMarkdown(value),scope+':draftedit:'+item.id),
   warningBox('Waarschuwingen '+name,[...generated.warnings,...(generated.partial?['De uitvoerlimiet is bereikt. Controleer of het product volledig is.']:[])]),
   actions(
    el('button',{class:'btn',type:'button',disabled:!!job,onclick:()=>{
@@ -594,9 +597,12 @@ function draftResultPanel(item,scope){
 }
 function savedResultPanel(item,scope){
  const name=productName(item,active.sector);
- const stored=active.products.find(p=>p.phase===phase&&p.catalogId===item.id);
+ const stored=getPhaseProduct(active,phase,item.id);
  const view=formattedResult(stored?.result||'','result-view-'+item.id);
- return el('section',{class:'saved-product'},p('Hier staat de actueel opgeslagen '+name.toLowerCase()+'. Vul deze zelf in of neem een gegenereerde uitwerking over.','helper'),view,
+ const courseNumber=selectedCourse(active)?.code.slice(1)||'1';
+ const codes={'landelijke-doelen':'LaD1, LaD2','onderwerpen':'O1, O2','subonderwerpen':'SO1.1, SO1.2','opleidingsdoelen':'OD1, OD2','cursusdoelen':'CD'+courseNumber+'.1, CD'+courseNumber+'.2','lesdoelen':'LD'+courseNumber+'.1, LD'+courseNumber+'.2','persoonlijke-doelen':'PD1, PD2'};
+
+ return el('section',{class:'saved-product'},p('Hier staat de actueel opgeslagen '+name.toLowerCase()+'. Vul deze zelf in of neem een gegenereerde uitwerking over.','helper'),codes[item.id]?p('Gebruik vaste codes, bijvoorbeeld '+codes[item.id]+'. Houd oorspronkelijke broncodes apart.','helper'):null,view,
   editResult(name,'result-'+item.id,stored?.result||'',view,value=>{
    replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,value)));syncSourcePanels();syncDependencyPanels();syncPromptPreviews();
    const manual=document.querySelector('[data-manual-for="'+item.id+'"]');if(manual)manual.textContent=value.trim()?'Bewerk '+name:'Vul '+name+' zelf in';
@@ -605,19 +611,19 @@ function savedResultPanel(item,scope){
   },scope+':resultedit:'+item.id),
   warningBox('Waarschuwingen bij '+name,getProductWarnings(active,phase,item.id)),
   actions(btn('Download Markdown',()=>{
-   const saved=active.products.find(x=>x.phase===phase&&x.catalogId===item.id);
+   const saved=getPhaseProduct(active,phase,item.id);
    if(!saved?.result?.trim()){notify('Werk eerst '+name+' uit.');return;}
    // Recalculate old exports using the current product-only format.
    replaceProject(refreshProducts(savePhaseProduct(active,phase,item.id,saved.result)));
-   const product=active.products.find(x=>x.phase===phase&&x.catalogId===item.id);
-   downloadMarkdown(product.title,product.markdown,'product:'+product.id);
+   const product=getPhaseProduct(active,phase,item.id);
+   downloadMarkdown(courseProductTitle(product),product.markdown,'product:'+product.id);
   },'secondary'))
  );
 }
 function followupPanel(item,scope){
  const name=productName(item,active.sector),key=generationKey(active.id,phase,item.id);
  const job=generationJobs.get(key),generated=generatedDrafts.get(key);
- const result=generated?.text??active.products.find(x=>x.phase===phase&&x.catalogId===item.id)?.result??'';
+ const result=generated?.text??getPhaseProduct(active,phase,item.id)?.result??'';
  const editor=field('Vervolgprompt '+name,'followup-'+item.id,{tag:'textarea',rows:4,placeholder:'Bijv. Licht de keuzes beter toe, maak de formulering concreter of pas de uitwerking aan op basis van een gekozen bron.',oninput:e=>{
   replaceProject(saveFollowup(active,phase,item.id,e.target.value));
   run.disabled=!!job||!e.target.value.trim();
@@ -638,12 +644,57 @@ function phaseProduct(item,general,scope){
   promptPanel(item,scope),productHelp(item.id,'Toelichting '+name,scope+':selected:'+item.id,'inside-help'),
   shared.length?disclosure('Algemene informatie voor '+name,scope+':shared:'+item.id,p(shared.map(key=>requirementName(key,active.sector)).join(' · '),'helper'),false,'product-source-disclosure'):null,
   item.specific.length?disclosure('Vereiste informatie voor '+name,scope+':required:'+item.id,item.specific.map((key,i)=>requirementField(key,'req-'+item.id+'-'+i)),false,'product-source-disclosure'):null,
-  dependencyPanel(item,scope),productSourceSelector(item,scope),draftResultPanel(item,scope),disclosure('Resultaat '+name,scope+':saved:'+item.id,savedResultPanel(item,scope),false,'product-source-disclosure'),followupPanel(item,scope)
+  dependencyPanel(item,scope),productSourceSelector(item,scope),
+  ['programma','toetsprogramma'].includes(item.id)&&(active.courses||[]).length?disclosure('Cursusoverzicht '+name,scope+':course-overview:'+item.id,[
+   formattedResult(yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme').replace(/^# [^\n]+[\s]+/,'')),
+   actions(btn('Download overzicht',()=>downloadMarkdown('Cursusoverzicht '+name,yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme'),'course-overview:'+item.id),'secondary'))
+  ],true):null,
+  draftResultPanel(item,scope),disclosure('Resultaat '+name,scope+':saved:'+item.id,savedResultPanel(item,scope),false,'product-source-disclosure'),followupPanel(item,scope)
  ],false,'product-disclosure');
 }
+function courseProductTitle(product){
+ const c=(active.courses||[]).find(c=>c.id===product.courseId);
+ return product.title+(c?' '+c.code+' '+c.name:'');
+}
+function courseForm(){
+ const d=courseDraft,label=sectors[active.sector].course;
+ const fields=[
+  ['Naam '+label.toLowerCase(),'name','Bijv. Inleiding in het vakgebied',true],
+  ['Leerjaar','year','Bijv. 1'],
+  ['Periode','period','Bijv. Semester 1 of kwartaal 2'],
+  ['Omvang','load',['hbo','wo'].includes(active.sector)?'Bijv. 5 EC':'Bijv. 40 uur'],
+  ['Toetsmoment','assessment','Bijv. Einde van kwartaal 2'],
+  [requirementName('Opleidingsdoelen',active.sector)+' (codes)','goals','Bijv. OD1, OD3'],
+  ['Oorspronkelijke code','originalCode','Bijv. de bestaande cursuscode']
+ ].map(([label,key,placeholder,required])=>field(label,'course-'+key,{type:'text',required:!!required,placeholder,value:d[key]||'',oninput:e=>d[key]=e.target.value}));
+ return el('form',{class:'source-form',onsubmit:e=>{
+  e.preventDefault();try{replaceProject(refreshProducts(saveCourse(active,d,d.id)),true);courseDraft=null;render();}catch(err){notify(err.message);}
+ }},h(3,d.id?label+' bewerken':label+' toevoegen'),d.id?p('Vaste code: '+d.code,'helper'):null,fields.map(f=>f.box),actions(el('button',{class:'btn',type:'submit'},'Opslaan'),btn('Annuleren',()=>{courseDraft=null;render();},'secondary')));
+}
+function courseManager(){
+ const label=sectors[active.sector].course,plural=label==='Thema'?'Thema’s':label==='Vak'?'Vakken':label==='Module'?'Modules':'Cursussen',courses=courseOverview(active),chosen=selectedCourse(active);
+ const choose=el('select',{id:'course-select',onchange:e=>{courseDraft=null;replaceProject(selectCourse(active,e.target.value));render();}},el('option',{value:''},'Kies '+label.toLowerCase()),courses.map(c=>el('option',{value:c.id},c.code+' · '+c.name+(c.year?' · Leerjaar '+c.year:''))));
+ choose.value=chosen?.id||'';
+ const openForm=(c=null)=>{courseDraft=c?{...c}:{name:'',year:'',period:'',load:'',assessment:'',goals:'',originalCode:''};opened.set(active.id+':course-manager:'+phase,true);render();$('course-name')?.focus();};
+ const editButtons=actions(btn(label+' toevoegen',()=>openForm()),chosen?btn(label+' bewerken',()=>openForm(chosen),'secondary'):null);
+ const bulk=field('Namen of tabel uit spreadsheet','course-bulk',{tag:'textarea',rows:5,placeholder:'Eén naam per regel, of plak cellen uit een spreadsheet.'});
+ const bulkForm=el('details',{class:'product-source-disclosure'},el('summary',{},'Meerdere '+plural.toLowerCase()+' toevoegen'),
+  el('form',{class:'source-form',onsubmit:e=>{e.preventDefault();try{replaceProject(refreshProducts(addCourses(active,bulk.control.value)),true);render();}catch(err){notify(err.message);}}},
+   p('Plak zonder kopregel. Kolomvolgorde: naam, leerjaar, periode, omvang, toetsmoment, opleidingsdoelcodes, oorspronkelijke code. Alleen de naam is verplicht.','helper'),
+   bulk.box,el('button',{class:'btn',type:'submit'},'Toevoegen')));
+
+ return disclosure(phase==='opleiding'?plural+' en jaarplanning':label+' kiezen',active.id+':course-manager:'+phase,[
+  p('Elke '+label.toLowerCase()+' heeft een vaste code en eigen producten. De gegevens worden hergebruikt in de programma’s en jaarplanning.','helper'),
+  courses.length?el('div',{class:'field'},el('label',{for:'course-select'},label),choose):null,
+  editButtons,courseDraft?courseForm():null,phase==='opleiding'?bulkForm:null,
+  phase==='opleiding'&&courses.length?el('section',{},h(3,'Jaarplanning'),formattedResult(yearPlanMarkdown(active).replace(/^# Jaarplanning[\s]+/,'')),actions(btn('Download jaarplanning',()=>downloadMarkdown('Jaarplanning',yearPlanMarkdown(active),'year-plan'),'secondary'))):null,
+  phase==='opleiding'&&courses.length?p('Alle '+plural.toLowerCase()+' staan automatisch in de prompt voor het '+productName(catalog.opleiding.find(p=>p.id==='programma'),active.sector).toLowerCase()+' en '+productName(catalog.opleiding.find(p=>p.id==='toetsprogramma'),active.sector).toLowerCase()+'.','helper'):null
+ ],true);
+}
 function futureContent(){
- const options=catalog[phase]||[],selected=active.planned[phase]||[],scope=active.id+':'+phase;
- const {general,products}=requirementSections(phase,selected);
+ if(courseScoped(phase)&&!selectedCourse(active))return [courseManager(),sourcesDisclosure(),p('Kies of voeg eerst een '+sectors[active.sector].course.toLowerCase()+' toe om de eigen producten te kunnen uitwerken.','helper')];
+ const options=catalog[phase]||[],selected=getPlan(active,phase),scope=active.id+':'+phaseKey(active,phase);
+ const {general,products}=requirementSections(phase,selected,active);
  const generalSection=disclosure('Algemene informatie',scope+':general',[
   el('div',{class:'general-project-data'},projectData(),btn('Bewerken',editDetails,'secondary')),
   general.length?el('section',{class:'general-inputs'},h(3,'Vereiste informatie'),p('Vul alleen de aanvullende informatie eenmaal in. Producten worden niet opnieuw uitgevraagd.','helper'),general.map((key,i)=>requirementField(key,'general-'+i))):null
@@ -651,14 +702,14 @@ function futureContent(){
  const picks=disclosure('Producten kiezen',scope+':choices',el('fieldset',{class:'product-options'},el('legend',{},'Vink producten aan. Open de productnaam voor toelichting.'),options.map(item=>{
   const name=productName(item,active.sector);
   const check=el('input',{id:'choice-'+item.id,type:'checkbox','aria-label':name,checked:selected.includes(item.id),onchange:e=>{
-   const current=active.planned[phase]||[],updated=e.target.checked?[...current,item.id]:current.filter(id=>id!==item.id);
+   const current=getPlan(active,phase),updated=e.target.checked?[...current,item.id]:current.filter(id=>id!==item.id);
    if(e.target.checked){opened.set(scope+':general',true);opened.set(scope+':product:'+item.id,true);}
    replaceProject(refreshProducts(setPlan(active,phase,updated)),true);render();
    document.getElementById('choice-'+item.id)?.focus({preventScroll:true});
   }});
   return el('div',{class:'product-choice'},el('label',{class:'product-check',title:'Kies '+name},check),productHelp(item.id,name,scope+':choice:'+item.id,'choice-help'));
  })),true);
- return [generalSection,sourcesDisclosure(),picks,products.length?el('section',{class:'phase-products'},h(2,'Gekozen producten'),products.map(item=>phaseProduct(item,general,scope)),p('Vul een product zelf in of genereer het met bronnen. Het opgeslagen resultaat is de enige productinhoud en wordt automatisch hergebruikt waar het nodig is.','helper')):null];
+ return [generalSection,(phase==='opleiding'||courseScoped(phase))?courseManager():null,sourcesDisclosure(),picks,products.length?el('section',{class:'phase-products'},h(2,'Gekozen producten'),products.map(item=>phaseProduct(item,general,scope)),p('Vul een product zelf in of genereer het met bronnen. Het opgeslagen resultaat is de enige productinhoud en wordt automatisch hergebruikt waar het nodig is.','helper')):null];
 }
 function phaseNavigation(index,position){
  const previous=el('button',{class:'btn secondary',type:'button',disabled:index===0,onclick:()=>setPhase(phases[index-1].id)},'Vorige');

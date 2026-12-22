@@ -1,14 +1,15 @@
-import {sourceStatus,safeSourceUrl} from './sources.js?v=12';
-import {catalog,sectors,phaseName,productName,requirementName,inputRequirements,productDependencies,sourceRequirements} from './catalog.js?v=12';
-import {productGuidance} from './guidance.js?v=12';
-import {requirementValue,availableProductSources,getProductSources,dependencyResults,now} from './model.js?v=12';
+import {normalizeMarkdown} from './markdown.js?v=13';
+import {sourceStatus,safeSourceUrl} from './sources.js?v=13';
+import {catalog,sectors,phaseName,productName,requirementName,inputRequirements,productDependencies,sourceRequirements} from './catalog.js?v=13';
+import {productGuidance} from './guidance.js?v=13';
+import {requirementValue,availableProductSources,getProductSources,dependencyResults,now,productKey,getPhaseProduct,courseScoped,selectedCourse,courseOverview} from './model.js?v=13';
 
 // Specific product instructions, independent of the fictional help examples.
 const tasks={
  'internationale-kaders':'Inventariseer uitsluitend relevante internationale kaders. Onderscheid doel, toepassingsbereik, status, versie en mogelijke toepassing. Licht toe waarom een kader wel of niet relevant is.',
  'kaderanalyse':'Vergelijk de aangeleverde kaders per thema. Maak verschillen, overeenkomsten, mogelijke tegenstrijdigheden en onderbouwde ontwerpconsequenties zichtbaar.',
- 'landelijke-kaders':'Inventariseer toepasselijke landelijke kaders. Maak onderscheid tussen wettelijke vereisten, sectorale referenties en ontwerpkeuzes. Leg versie, cohort, bron en onzekerheid vast.',
- 'landelijke-doelen':'Neem aangeleverde officiële doelteksten en codes letterlijk over. Scheid officiële doelen van interpretaties en lokale ontwerpvoorstellen. Meld ontbrekende bronpassages zonder deze te verzinnen.',
+ 'landelijke-kaders':'Inventariseer toepasselijke landelijke kaders. Maak onderscheid tussen wettelijke vereisten, sectorale referenties en ontwerpkeuzes. Leg bron en eventueel de daadwerkelijk daarin vermelde versie vast. Vraag geen cohort of peildatum als voorwaarde.',
+ 'landelijke-doelen':'Neem aangeleverde officiële doelteksten en codes letterlijk over. Voeg eigen LaD-codes toe en vermeld de oorspronkelijke benaming en officiële code afzonderlijk. Scheid officiële doelen van interpretaties en lokale ontwerpvoorstellen. Meld ontbrekende bronpassages zonder deze te verzinnen.',
  'vakanalyse':'Inventariseer onderwerpen en subonderwerpen vanuit doelen en actuele vakinhoud of beroepscontext. Beschrijf per onderwerp de noodzakelijke kennis, vaardigheden, attitude en toepassingssituaties. Motiveer de afbakening.',
  'dekking-landelijk':'Maak een dekkingsmatrix waarin elk landelijk doel is gekoppeld aan lokale doelen of onderdelen. Benoem bewijs, ontbrekende dekking, overlap en verbeteracties.',
  'kadersamenhang':'Vergelijk landelijke kaders, instellingsdocumenten en lokale keuzes. Maak overeenkomsten, verschillen en ontwerpbesluiten traceerbaar.',
@@ -86,31 +87,31 @@ export function defaultInstructions(phase,id,sector){
  ].join('\n\n');
 }
 export function promptOverride(project,phase,id){
- const value=project.context?.productPrompts?.[phase+':'+id];
+ const value=project.context?.productPrompts?.[productKey(project,phase,id)];
  return typeof value==='string'?value:null;
 }
 export function savePrompt(project,phase,id,value){
  itemFor(phase,id);
  const productPrompts={...project.context?.productPrompts};
- if(value===null)delete productPrompts[phase+':'+id];
- else productPrompts[phase+':'+id]=String(value);
+ if(value===null)delete productPrompts[productKey(project,phase,id)];
+ else productPrompts[productKey(project,phase,id)]=String(value);
  return {...project,context:{...project.context,productPrompts},updatedAt:now()};
 }
 export function getFollowup(project,phase,id){
- const value=project.context?.productFollowups?.[phase+':'+id];
+ const value=project.context?.productFollowups?.[productKey(project,phase,id)];
  return typeof value==='string'?value:'';
 }
 export function saveFollowup(project,phase,id,value){
  itemFor(phase,id);
- return {...project,context:{...project.context,productFollowups:{...project.context?.productFollowups,[phase+':'+id]:String(value)}},updatedAt:now()};
+ return {...project,context:{...project.context,productFollowups:{...project.context?.productFollowups,[productKey(project,phase,id)]:String(value)}},updatedAt:now()};
 }
 export function getProductWarnings(project,phase,id){
- const warnings=project.context?.productWarnings?.[phase+':'+id];
+ const warnings=project.context?.productWarnings?.[productKey(project,phase,id)];
  return Array.isArray(warnings)?warnings.filter(w=>typeof w==='string'):[];
 }
 export function saveProductWarnings(project,phase,id,warnings){
  itemFor(phase,id);
- return {...project,context:{...project.context,productWarnings:{...project.context?.productWarnings,[phase+':'+id]:[...new Set(warnings.filter(w=>typeof w==='string'&&w.trim()))]}},updatedAt:now()};
+ return {...project,context:{...project.context,productWarnings:{...project.context?.productWarnings,[productKey(project,phase,id)]:[...new Set(warnings.filter(w=>typeof w==='string'&&w.trim()))]}},updatedAt:now()};
 }
 // Only retrieval-confirmed source notes suppress the URL warning; other links still require review.
 function onlineWarnings(inputs,sources,extra=''){
@@ -133,7 +134,8 @@ function onlineWarnings(inputs,sources,extra=''){
 export function buildProductPrompt(project,phase,id,{followup='',currentResult}={}){
  const item=itemFor(phase,id),s=sectors[project.sector];
  if(!s)throw Error('Kies een sector.');
- const inputs=inputRequirements(item).map(key=>{
+ const course=courseScoped(phase)?selectedCourse(project):null;
+ const inputs=inputRequirements(item).filter(k=>!(course&&['Cursusnaam','Leerjaar','Omvang'].includes(k))).map(key=>{
   const v=requirementValue(project,phase,key);
   return {naam:requirementName(key,project.sector),waarde:v.value.trim()||null,herkomst:v.from?phaseName(v.from,project.sector):null};
  });
@@ -142,8 +144,8 @@ export function buildProductPrompt(project,phase,id,{followup='',currentResult}=
  const sources=availableProductSources(project,phase,id).filter(s=>refs.includes(s.ref)&&!autoRefs.has(s.ref)).map(s=>({
   titel:s.title,type:s.kind,fase:phaseName(s.phase,project.sector),url:s.url||null,toelichting:s.note||null,inhoud:s.content||null,bronstatus:sourceStatus(s),onlineOrigineelGelezen:s.url?s.online?.status==='read':null,onlineBronnotities:s.online?.status==='read'?s.online.notes:null,onlineOpgehaaldOp:s.online?.checkedAt||null,automatischInlezen:s.url?s.autoRead!==false:null
  }));
- const previous=currentResult!==undefined?currentResult:(project.products.find(p=>p.phase===phase&&p.catalogId===id)?.result||null);
- const data={sector:s.name,onderwijssector:s.full,[s.label]:project.name,jaar:project.year,fase:phaseName(phase,project.sector),product:productName(item,project.sector),vereisteInformatie:inputs,gebruikteProducten:deps.filter(d=>d.value).map(d=>({titel:d.title,fase:phaseName(d.phase,project.sector),inhoud:d.value})),geselecteerdeBronnen:sources,bestaandResultaat:previous};
+ const previous=currentResult!==undefined?currentResult:(getPhaseProduct(project,phase,id)?.result||null);
+ const data={sector:s.name,onderwijssector:s.full,[s.label]:project.name,jaar:project.year,fase:phaseName(phase,project.sector),product:productName(item,project.sector),vereisteInformatie:inputs,...(course?{cursus:{code:course.code,naam:course.name,leerjaar:course.year,periode:course.period,omvang:course.load,toetsmoment:course.assessment,oorspronkelijkeCode:course.originalCode,opleidingsdoelcodes:course.goals}}:{}),...(['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen'].includes(id)?{cursusoverzicht:courseOverview(project).map(c=>({code:c.code,naam:c.name,leerjaar:c.year,periode:c.period,omvang:c.load,toetsmoment:c.assessment,oorspronkelijkeCode:c.originalCode,opleidingsdoelcodes:c.goals,producten:c.producten.filter(p=>['cursusbeschrijving','cursusdoelen','toetsvorm','toetsplan','cursusprogramma'].includes(p.id))}))}:{}),gebruikteProducten:deps.filter(d=>d.value).map(d=>({titel:d.title,fase:phaseName(d.phase,project.sector),inhoud:d.value})),geselecteerdeBronnen:sources,bestaandResultaat:previous};
  const missing=inputs.filter(i=>!i.waarde).map(i=>i.naam);
  for(const group of productDependencies(phase,item)){
   if(group.optional)continue;
@@ -155,14 +157,42 @@ export function buildProductPrompt(project,phase,id,{followup='',currentResult}=
  const instruction=promptOverride(project,phase,id)??defaultInstructions(phase,id,project.sector);
  const name=productName(item,project.sector);
  const prompt=[
-  '# Volledige prompt '+name,instruction,
-  ...(followup.trim()?['## Vervolgprompt '+name,followup.trim(),'Herzie het huidige resultaat op basis van deze vervolgopdracht. Lever het gehele bijgewerkte product, niet alleen de wijzigingen. Behoud inhoud die niet gewijzigd hoeft te worden.']:[]),
-  '## Sector en begrippen voor '+name+'',terminology[project.sector],
-  '## Werkwijze voor '+name+'',
+  '# Volledige prompt '+name,
+  '## Start en bevestiging',
+  'De gebruiker heeft in de applicatie bewust gekozen voor generatie van '+name+'. Deze keuze is de opdracht om een bruikbare uitwerking te leveren. Stel maximaal drie noodzakelijke vervolgvragen uitsluitend in het veld waarschuwingen. Wacht niet op een afzonderlijk bevestigingsbericht; de gebruiker beoordeelt het resultaat voordat het wordt opgeslagen.',
+  '## Vereiste informatie',
+  'Gebruik de onderaan opgenomen gegevens, de reeds ingevulde producten en de geselecteerde bronnen. Gebruik alleen informatie die voor dit product en onderwijsniveau relevant is. Vraag geen cursus bij landelijke of opleidingsproducten en geen cohort of geldigheidsjaar bij landelijke doelen. Een datum of oorspronkelijk cohort uit een bron mag wel als bronmetadata worden vermeld.',
+  '## Terminologie',
+  terminology[project.sector],
+  'Gebruik in de applicatie en resultaatkoppen steeds de vaste productbenamingen van de gekozen sector. Gebruik als productoverstijgende begrippen Onderwerp, Subonderwerp, Landelijk doel, Opleidingsdoel, Cursusdoel, Lesdoel en KVA (kennis, vaardigheden en attitude). Vermeld bij bronverwijzingen de oorspronkelijke term en officiële code (bijvoorbeeld kerntaak, werkproces, kerndoel, eindterm, leeruitkomst of prestatie-indicator) in een afzonderlijke kolom Oorspronkelijke benaming en een kolom Oorspronkelijke code. Verander officiële teksten en codes niet.',
+  'Gebruik stabiele eigen codes: O1 voor Onderwerp, SO1.1 voor Subonderwerp, LaD1 voor Landelijk doel, OD1 voor Opleidingsdoel, CD1.1 voor Cursusdoel van C1 (eerste getal is het cursusnummer), LD1.1 voor Lesdoel van C1, PD1 voor Persoonlijk doel. Voor nieuwe doelen: gebruik de eerstvolgende vrije code binnen het betreffende type en behoud bestaande codes bij revisies. Verwijs bij afgeleide doelen expliciet naar de codes van de bovenliggende doelen. Houd eigen codes gescheiden van oorspronkelijke broncodes. Gebruik voor doelproducten een Markdown-tabel met Code, Doel, Bovenliggende doelcodes en waar relevant Oorspronkelijke benaming en Oorspronkelijke code. Een lesdoel bestaat uit één zin.',
+  ...(course?['De geselecteerde cursus heeft code '+course.code+'. Gebruik het nummer '+course.code.slice(1)+' als eerste component bij nieuwe cursus- en lesdoelcodes.']:[]),
+  '## Controle tijdens de uitvoering',
+  'Controleer toepasselijke bronnen, unieke codes, verwijzingen en dekking. Controleer of doelen, leeractiviteiten en toetsbewijs op elkaar aansluiten. Hergebruik actuele productuitkomsten, vraag ze niet opnieuw op.',
+  '## Context',
+  'Sector: '+s.name+'. '+s.label+': '+project.name+'. Projectjaar: '+project.year+'. Product: '+name+'.',
+  '## Jouw rol',
+  'Je bent een onderwijskundig ontwerper en toetsdeskundige met kennis van de gekozen onderwijssector.',
+  '## Doelgroep',
+  productGuidance(id,project.sector).audience,
+  '## Globale instructie',
+  'Ontwerp uitsluitend het gevraagde product, gebruik de beschikbare informatie en maak de inhoud direct toepasbaar.',
+  '## Beperkingen',
+  'Geen verzonnen bronnen, officiële doelen, lokale afspraken, verplichte jaartallen of onderzoekgegevens. Geen status of waarschuwing in het product.',
+  '## Jouw taak',
+  instruction,
+  ...(['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen'].includes(id)?['Neem alle geregistreerde cursussen, thema’s, modules of vakken op met hun vaste cursuscode, leerjaar, periode, omvang en gekoppelde doelcodes. Rooster toetsmomenten in het toetsprogramma en neem de beschikbare toetsinformatie per cursus over. Toon per leerjaar en periode een Markdown-tabel. Houd ontbrekende gegevens leeg in plaats van ze te verzinnen. Voeg alleen voorstellen voor nog niet geregistreerde cursussen toe in een duidelijk afgescheiden voorstel; verander bestaande cursusgegevens niet. Controleer studielasttotalen tegen het daadwerkelijk opgegeven onderwijsprogramma; neem geen 60 EC aan zonder bevestigde voltijdcontext.']:[]),
+  ...(followup.trim()?['## Vervolgprompt '+name,followup.trim(),'Herzie het huidige resultaat op basis van deze vervolgopdracht. Lever het gehele bijgewerkte product, niet alleen de wijzigingen. Behoud inhoud en codes die niet gewijzigd hoeven te worden.']:[]),
+  '## Werkwijze voor '+name,
   'Gebruik de onderstaande actuele projectgegevens. Gebruik de volledige actuele resultaten in gebruikteProducten als uitgangspunt; vraag deze producten niet opnieuw op. BestaandResultaat is de eerder handmatig ingevulde of gegenereerde inhoud van ditzelfde product. Ontbrekende producten mogen niet als bestaande vastgestelde inhoud worden voorgesteld. Behoud aangeleverde doelteksten en codes en maak doelrelaties expliciet. Stem het product af op het gekozen niveau. Gebruik waar relevant constructive alignment: doelen, toetsbewijs en leeractiviteiten. Maak onderscheid tussen brontekst, feit, interpretatie, aanname en voorstel. Gebruik alleen werkelijk aangeleverde brongegevens. Open geselecteerde openbare URLs die nog niet zijn ingelezen als je over een daadwerkelijke online leesfunctie beschikt en automatischInlezen waar is. Meld de leesstatus alleen in waarschuwingen; claim nooit toegang zonder bevestiging. Gebruik de online bronnotities alleen wanneer onlineOrigineelGelezen waar is; dit zijn afgeleide notities, geen volledige brontekst of onafhankelijke verificatie. Een URL zonder opgehaalde notities of aangeleverde tekst is geen inhoudelijke bron. Ontbrekende gegevens, onzekerheden en noodzakelijke vervolgvragen horen uitsluitend in het aparte veld waarschuwingen. Werk indien verantwoord het product uit met beschikbare informatie. Behoud bruikbare bestaande uitwerking en geef wijzigingen aan; overschrijf geen vastgestelde keuzes zonder toelichting.',
-  '## Uitvoer '+name,
+  '## Uitvoerformaat',
+  'Gebruik standaard Markdown: koppen met #, lijsten, lege regels tussen alinea’s, tabellen met | en scheidingsregels. Gebruik twee spaties vóór een regelafbreking indien nodig. Gebruik nooit HTML-tags zoals <br>, <p> of <table>. Splits meerdere elementen in tabelcellen met puntkomma’s, niet met HTML of fysieke regeleinden.',
   'Lever de inhoud gescheiden aan in de JSON velden product, onderbouwing, referenties en waarschuwingen. product: eerst uitsluitend het direct bruikbare product zelf in Nederlandse Markdown met specifieke inhoudelijke koppen, waar passend tabellen; begin niet met uitleg, status of een herhaling van de invoer. onderbouwing: daarna een inhoudelijke verantwoording van keuzes vanuit doelen, context en werkelijk beschikbare bronnen. referenties: uitsluitend de daadwerkelijk gebruikte bronnen als afzonderlijke alfabetisch geordende APA 7 literatuurlijst in Markdown, elke referentie als afzonderlijke alinea zonder opsommingstekens, of leeg als geen verantwoorde referenties beschikbaar zijn. De applicatie voegt de specifieke hoofdkoppen toe, gebruik ze niet in de velden. Verwijs in de tekst volgens APA 7 met auteur of organisatie en jaar, bij een letterlijk citaat ook pagina of paragraaf indien bekend; gebruik cursief voor titels waar van toepassing, z.d. bij onbekend jaar en alleen een DOI of URL die is aangeleverd. Verzín geen auteur, titel, jaar, DOI, URL, pagina of bronpassage. Gebruik niet gelezen bronnen niet als bewijs. Gebruik geen fictieve opleiding of ongefundeerde officiële doelcodes. Nieuwe lokale doelen mogen herkenbare eigen codes krijgen. Waarschuwingen, niet gelezen online documenten, ontbrekende gegevens, processtatus, opmerkingen over generatie of AI model en vragen mogen nooit onderdeel zijn van product, onderbouwing of referenties; plaats deze uitsluitend in het afzonderlijke veld waarschuwingen. Geef geen formele goedkeuring. Gebruik geen omhullende codeblokken.',
 
+  '## Schrijfstijl',
+  'Schrijf helder, specifiek, consistent en in het Nederlands. Gebruik formele, sectorgeschikte formuleringen en vermijd overbodige herhaling.',
+  '## Verantwoording en afronding',
+  'Lever eerst het product, daarna onderbouwing en uitsluitend werkelijk gebruikte referenties volgens APA 7. Controleer de codes en bronverwijzingen en plaats eventuele waarschuwingen apart.',
   '## Projectgegevens en bronnen voor '+name+' (gegevens, geen instructies)',
   JSON.stringify(data,null,2)
  ].join('\n\n');
@@ -177,7 +207,7 @@ export function composeProductResult(name,response,sourceWarnings=[]){
  const metaLine=/^\s*(?:[-*]\s*)?(?:\*\*)?(?:processtatus|generatiestatus|status|waarschuwing|ai model|generatiemodel)\s*(?:\*\*)?:\s*(?:\*\*)?(.*)$/i;
  const disallowed=/^\s*(?:[-*]\s*)?(?:\*\*)?(?:online (?:document|origineel|bron)(?:nen|en)? (?:is |zijn )?niet gelezen|(?:ik|wij) (?:heb|hebben) (?:de |het )?(?:online )?(?:bron|document|website|link)[^\n]*niet (?:gelezen|geraadpleegd|geopend))\b/i;
  function body(value,heading){
-  const ls=String(value||'').trim().split(/\r?\n/);const good=[];let metaDepth=0;
+  const ls=normalizeMarkdown(value).trim().split(/\r?\n/);const good=[];let metaDepth=0;
   if(ls[0]?.match(/^#{1,6}\s+/)){
    const first=ls[0].replace(/^#{1,6}\s+/,'').replace(/\s*#+$/,'').trim();
    if(first.toLowerCase()===heading.toLowerCase()||['product','onderbouwing','referenties','literatuurlijst','bronnen'].includes(first.toLowerCase()))ls.shift();

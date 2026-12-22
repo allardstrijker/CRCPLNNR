@@ -264,3 +264,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 .dependency-row p{margin:3px 0 0}
 .dependency-row .btn{min-height:44px}
 @media(max-width:600px){.dependency-row .btn{width:100%}}
+
+/* The sources used by an open product are visible without another disclosure. */
+.visible-sources{border:1px solid var(--line);border-radius:8px;padding:14px;margin:16px 0;min-width:0}
+.visible-sources h4{margin:0 0 6px}
+.visible-sources .source-option{overflow-wrap:anywhere}
+.visible-sources input:disabled{opacity:1;accent-color:var(--primary)}
+.source-form details{padding:9px 0}
+.source-form details summary{cursor:pointer;font-weight:650}

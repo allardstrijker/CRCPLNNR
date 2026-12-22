@@ -25,8 +25,19 @@ const cells=line=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split(/(?<!\\)
 const separator=line=>line&&line.includes('|')&&cells(line).every(c=>/^:?-{3,}:?$/.test(c));
 const listItem=line=>line.match(/^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/);
 const startsBlock=(line,next)=>/^\s*(?:#{1,6}\s|\x60{3}|~{3}|>\s?|(?:[-*_]\s*){3,}$)/.test(line)||!!listItem(line)||line.includes('|')&&separator(next);
+// Convert legacy HTML breaks to portable Markdown, keeping table rows and code intact.
+export function normalizeMarkdown(markdown){
+ let fence=null;
+ return String(markdown??'').replace(/\r\n?/g,'\n').split('\n').map(line=>{
+  const marker=line.match(/^\s*(`{3,}|~{3,})/);
+  if(marker){if(!fence)fence=marker[1];else if(marker[1][0]===fence[0]&&marker[1].length>=fence.length)fence=null;return line;}
+  if(fence)return line;
+  const table=/^\s*\|/.test(line)||line.split('|').length>2;
+  return line.split(/(`+[^`]+?`+)/g).map((part,i)=>i%2?part:part.replace(/\s*(?:<br\s*\/?\s*>|&lt;br\s*\/?\s*&gt;)\s*/gi,table?'; ':'  \n')).join('');
+ }).join('\n');
+}
 export function markdownToHtml(markdown){
- const lines=String(markdown??'').replace(/\r\n?/g,'\n').split('\n');let output='',i=0;
+ const lines=normalizeMarkdown(markdown).split('\n');let output='',i=0;
  while(i<lines.length){
   const line=lines[i];if(!line.trim()){i++;continue;}
   let m=line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
@@ -46,7 +57,7 @@ export function markdownToHtml(markdown){
   if(m){const ordered=!!m[2],tag=ordered?'ol':'ul';output+='<'+tag+'>';while(i<lines.length&&(m=listItem(lines[i]))&&!!m[2]===ordered){output+='<li>'+inline(m[3])+'</li>';i++;}output+='</'+tag+'>';continue;}
   if(/^\s*>/.test(line)){const quoted=[];while(i<lines.length&&/^\s*>/.test(lines[i]))quoted.push(lines[i++].replace(/^\s*>\s?/,''));output+='<blockquote>'+markdownToHtml(quoted.join('\n'))+'</blockquote>';continue;}
   const para=[line];i++;while(i<lines.length&&lines[i].trim()&&!startsBlock(lines[i],lines[i+1]))para.push(lines[i++]);
-  output+='<p>'+para.map(x=>inline(x.trim())).join('<br>')+'</p>';
+  output+='<p>'+para.map((x,j)=>inline(x.trim().replace(/\\$/,''))+(j<para.length-1?( /(?: {2,}|\\)$/.test(x)?'<br>':' '):'')).join('')+'</p>';
  }
  return output;
 }
