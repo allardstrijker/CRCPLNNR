@@ -298,3 +298,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 .preparation-actions{display:flex;flex-wrap:wrap;gap:8px}
 .preparation-actions .btn{white-space:normal}
 @media(max-width:600px){.preparation-actions>.btn{width:100%}.prerequisite-member{flex-wrap:wrap}.prerequisite-row>.btn{width:100%}.contextual-source{grid-template-columns:22px minmax(0,1fr)}}
+
+/* Programme selection uses the same stacked fields on desktop and mobile. */
+.programme-fields{display:grid;gap:12px;min-width:0}.programme-summary:empty{display:none}.programme-summary{padding:12px;background:var(--surface-alt,#f3f7f8);border:1px solid var(--border,#d8e2e4);border-radius:8px;overflow-wrap:anywhere}.programme-summary .data-list{margin:0 0 8px}.programme-summary .helper{margin:8px 0}.programme-summary a{font-size:.875rem}
+
+.programme-fields{gap:0}.programme-fields .field{margin:12px 0}.programme-summary .data-list{grid-template-columns:repeat(2,minmax(0,1fr))}.programme-summary .data-list>div:first-child{grid-column:auto}
+@media (max-width:480px){.programme-summary .data-list{grid-template-columns:1fr}}
+
+.product-shell-header{display:flex;align-items:flex-start;gap:8px;padding:4px 12px}.product-shell-header>.row-help{flex:1;min-width:0}.product-shell-header>.product-open{margin-top:5px;flex-shrink:0;min-width:65px}.product-shell>.section-body:not([hidden]){border-top:1px solid var(--line)}.product-shell .row-help>.product-help-body{margin:0 0 8px}.product-shell .row-help>summary{font-size:1rem}

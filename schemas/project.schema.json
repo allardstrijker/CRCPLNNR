@@ -334,6 +334,43 @@
         "string",
         "null"
       ]
+    },
+    "programme": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "type",
+        "label",
+        "credits",
+        "nominalYears",
+        "studyHours"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "ad",
+            "bachelor",
+            "master"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "credits": {
+          "type": "integer",
+          "minimum": 60
+        },
+        "nominalYears": {
+          "type": "number",
+          "minimum": 1
+        },
+        "studyHours": {
+          "type": "integer",
+          "minimum": 1680
+        }
+      }
     }
   }
 }

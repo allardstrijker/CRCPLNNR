@@ -90,3 +90,29 @@ test('a selected additional source without content requires a choice too',()=>{
  p=setProductSources(p,'instelling','strategie',[]);
  assert.ok(!productPreparation(p,'instelling','strategie').missing.some(x=>x.type==='selectedSource'));
 });
+
+test('one relevant source selection is enough to offer a candidate for missing prerequisites',async()=>{
+ const {chooseProductSource}=await import('../model.js');
+ let p=make();
+ p=saveSource(p,'instelling',{title:'Instellingsplan',content:'Missie, visie en beleid'});
+ const ref=sourceRef(p);
+ p=chooseProductSource(p,'instelling','themas',ref,true);
+ const prep=productPreparation(p,'instelling','themas');
+ assert.equal(prep.selected.length,1);
+ assert.ok(prep.sources.every(g=>g.inferred&&g.state==='available'));
+ assert.ok(prep.products.every(g=>g.inferred&&!g.complete&&g.state==='available'));
+ const data=buildProductPrompt(p,'instelling','themas').data;
+ assert.equal(data.geselecteerdeBronnen.length,1);
+ assert.ok(data.productvereisten.every(g=>!g.productIngevuld));
+ p=chooseProductSource(p,'instelling','themas',ref,false);
+ assert.equal(productPreparation(p,'instelling','themas').selected.length,0);
+});
+test('saved generated products including automatic dependencies appear in available and selected source lists',()=>{
+ let p=savePhaseProduct(make(),'instelling','visie','# Visie\n\nGegenereerde visie.');
+ p=savePhaseProduct(p,'instelling','missie','# Missie\n\nGegenereerde missie.');
+ const prep=productPreparation(p,'instelling','strategie');
+ for(const id of ['visie','missie']){
+  assert.ok(prep.available.some(s=>s.catalogId===id));
+  assert.ok(prep.selected.some(s=>s.catalogId===id&&s.automatic));
+ }
+});
