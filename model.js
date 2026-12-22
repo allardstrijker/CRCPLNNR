@@ -1,6 +1,6 @@
-import {normalizeMarkdown} from './markdown.js?v=13';
-import {safeSourceUrl,onlineRecord,sourceStatus} from './sources.js?v=13';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=13';
+import {normalizeMarkdown} from './markdown.js?v=14';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=14';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=14';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -98,13 +98,13 @@ export function yearPlanMarkdown(project,kind='year'){
 export function migrateCourseScopes(project){
  let q={...project,courses:Array.isArray(project.courses)?project.courses:[],activeCourseId:project.activeCourseId||null};
  const inputs=q.context?.phaseInputs||{};
- const legacy=q.products.some(p=>courseScoped(p.phase)&&p.catalogId&&!p.courseId)||Object.keys(q.planned||{}).some(k=>courseScoped(k))||Object.keys(inputs).some(k=>courseScoped(k))||['productSources','productPrompts','productFollowups','productWarnings'].some(field=>Object.keys(q.context?.[field]||{}).some(key=>key.split(':').length===2&&courseScoped(key.split(':')[0])));
+ const legacy=q.products.some(p=>courseScoped(p.phase)&&p.catalogId&&!p.courseId)||Object.keys(q.planned||{}).some(k=>courseScoped(k))||Object.keys(inputs).some(k=>courseScoped(k))||['productSources','productSourceRoles','productPrompts','productFollowups','productWarnings'].some(field=>Object.keys(q.context?.[field]||{}).some(key=>key.split(':').length===2&&courseScoped(key.split(':')[0])));
  if(!legacy){if(!q.courses.length&&clean(inputs.opleiding?.Cursusnaam))return saveCourse(q,{name:inputs.opleiding.Cursusnaam,year:inputs.opleiding.Leerjaar,load:inputs.opleiding.Omvang});return q;}
  const old={...inputs.opleiding,...inputs.les,...inputs.cursus};
  q=saveCourse(q,{name:clean(old.Cursusnaam)||'Overgenomen '+(sectors[q.sector]?.course||'cursus').toLowerCase(),year:clean(old.Leerjaar),load:clean(old.Omvang)});
  const id=q.activeCourseId,planned={...q.planned},context={...q.context};
  for(const ph of ['cursus','les','werkvorm'])if(Object.hasOwn(planned,ph)){planned[ph+':'+id]=[...new Set([...(planned[ph+':'+id]||[]),...planned[ph]])];delete planned[ph];}
- for(const field of ['phaseInputs','productSources','productPrompts','productFollowups','productWarnings']){
+ for(const field of ['phaseInputs','productSources','productSourceRoles','productPrompts','productFollowups','productWarnings']){
   const values={...context[field]};
   for(const [key,value] of Object.entries(values)){
    const parts=key.split(':');if(!courseScoped(parts[0])||parts.length!==(field==='phaseInputs'?1:2))continue;
@@ -146,7 +146,8 @@ export function updateSourceOnline(project,id,url,online){
 export function removeSource(project,id){
  const links=project.context?.productSources||{};
  const productSources=Object.fromEntries(Object.entries(links).map(([key,refs])=>[key,Array.isArray(refs)?refs.filter(ref=>ref!=='source:'+id):[]]));
- return {...project,sources:project.sources.filter(s=>s.id!==id),context:{...project.context,productSources},updatedAt:now()};
+ const productSourceRoles=Object.fromEntries(Object.entries(project.context?.productSourceRoles||{}).map(([scope,roles])=>[scope,Object.fromEntries(Object.entries(roles||{}).map(([key,refs])=>[key,Array.isArray(refs)?refs.filter(ref=>ref!=='source:'+id):[]]))]));
+ return {...project,sources:project.sources.filter(s=>s.id!==id),context:{...project.context,productSources,productSourceRoles},updatedAt:now()};
 }
 export function editLegacyProduct(project,id,title,markdown){
  if(!clean(title))throw Error('Vul de titel van het product in.');
@@ -188,8 +189,69 @@ export function setProductSources(project,phase,catalogId,refs){
  const allowed=new Set(availableProductSources(project,phase,catalogId).map(s=>s.ref));
  const mandatory=new Set(project.sources.filter(s=>s.requiredFor?.includes(catalogId)).map(s=>'source:'+s.id));
  const selected=[...new Set(refs.filter(ref=>allowed.has(ref)&&!mandatory.has(ref)))];
- const productSources={...project.context?.productSources,[productKey(project,phase,catalogId)]:selected};
- return {...project,context:{...project.context,productSources},updatedAt:now()};
+ const scope=productKey(project,phase,catalogId);
+ const productSources={...project.context?.productSources,[scope]:selected};
+ const retained=new Set([...selected,...mandatory]);
+ const previousRoles=project.context?.productSourceRoles||{};
+ const productSourceRoles={...previousRoles,[scope]:Object.fromEntries(Object.entries(previousRoles[scope]||{}).map(([key,refs])=>[key,Array.isArray(refs)?refs.filter(ref=>retained.has(ref)):[]]))};
+ return {...project,context:{...project.context,productSources,productSourceRoles},updatedAt:now()};
+}
+// A source can be attached to a particular prerequisite without creating a duplicate product.
+export function productSourceKeys(phase,item){
+ return [...new Set([...item.requirements.filter(key=>sourceRequirements.has(key)),...productDependencies(phase,item).map(group=>group.key)])];
+}
+export function getSourceRoles(project,phase,id,ref){
+ const roles=project.context?.productSourceRoles?.[productKey(project,phase,id)]||{};
+ return Object.entries(roles).filter(([,refs])=>Array.isArray(refs)&&refs.includes(ref)).map(([key])=>key);
+}
+export function assignSourceRole(project,phase,id,ref,key,enabled=true){
+ const item=catalog[phase]?.find(p=>p.id===id);
+ if(!item||!productSourceKeys(phase,item).includes(key))throw Error('Onbekende bronvereiste.');
+ if(!availableProductSources(project,phase,id).some(s=>s.ref===ref))throw Error('Deze bron is niet beschikbaar.');
+ const next=enabled?setProductSources(project,phase,id,[...getProductSources(project,phase,id),ref]):project;
+ const scope=productKey(next,phase,id),all=next.context?.productSourceRoles||{},own=all[scope]||{},refs=Array.isArray(own[key])?own[key]:[];
+ return {...next,context:{...next.context,productSourceRoles:{...all,[scope]:{...own,[key]:enabled?[...new Set([...refs,ref])]:refs.filter(r=>r!==ref)}}},updatedAt:now()};
+}
+export function sourceUsability(entry,{afterRead=false}={}){
+ if(clean(entry.content)||onlineRecord(entry)?.status==='read')return 'available';
+ if(!afterRead&&needsOnlineRead(entry)&&!onlineRecord(entry))return 'pending';
+ return 'missing';
+}
+// The same preparation report powers the interface and the full prompt.
+export function productPreparation(project,phase,id,{afterRead=false}={}){
+ const item=catalog[phase]?.find(p=>p.id===id);
+ if(!item)throw Error('Onbekend product.');
+ const course=courseScoped(phase)?selectedCourse(project):null;
+ const inputs=inputRequirements(item).map(key=>{
+  const v=requirementValue(project,phase,key);
+  const courseField=course?{Cursusnaam:'name',Leerjaar:'year',Omvang:'load'}[key]||null:null;
+  return {key,label:requirementName(key,project.sector),value:v.value,from:v.from,courseField,available:!!clean(v.value)};
+ });
+ const deps=dependencyResults(project,phase,item),autoRefs=new Set(deps.filter(d=>d.value&&d.ref).map(d=>d.ref));
+ const refs=new Set([...getProductSources(project,phase,id),...autoRefs]);
+ const available=availableProductSources(project,phase,id);
+ const selected=available.filter(s=>refs.has(s.ref)).map(s=>({...s,automatic:autoRefs.has(s.ref)||s.requiredFor?.includes(id),roles:getSourceRoles(project,phase,id,s.ref),usability:sourceUsability(s,{afterRead})}));
+ const explicit=item.requirements.filter(key=>sourceRequirements.has(key));
+ const groups=productDependencies(phase,item);
+ const sourceState=matches=>matches.some(s=>s.usability==='available')?'available':matches.some(s=>s.usability==='pending')?'pending':'missing';
+ const sources=explicit.map(key=>{
+  let matches=selected.filter(s=>s.roles.includes(key));
+  // Existing projects already contain selections; a single source requirement
+  // can use explicitly selected, unassigned sources, but not unrelated automatic dependencies.
+  if(!matches.length&&explicit.length===1&&!Object.hasOwn(project.context?.productSourceRoles?.[productKey(project,phase,id)]||{},key))matches=selected.filter(s=>!autoRefs.has(s.ref)&&!s.roles.length);
+  return {key,label:requirementName(key,project.sector),matches,state:sourceState(matches),optional:false};
+ });
+ const products=groups.map(group=>{
+  const members=deps.filter(d=>group.ids.includes(d.id));
+  const complete=group.mode==='any'?members.some(d=>d.value):members.length>0&&members.every(d=>d.value);
+  const matches=selected.filter(s=>s.roles.includes(group.key));
+  return {key:group.key,label:requirementName(group.key,project.sector),members,mode:group.mode,optional:group.optional,complete,matches,state:complete?'available':sourceState(matches)};
+ });
+ const missingGroups=[...sources.filter(s=>s.state==='missing'),...products.filter(g=>!g.optional&&g.state==='missing')];
+ const represented=new Set(missingGroups.flatMap(g=>g.matches.map(s=>s.ref)));
+ const missing=[...inputs.filter(i=>!i.available).map(i=>({type:'input',key:i.key,label:i.label})),...sources.filter(s=>s.state==='missing').map(s=>({type:'source',key:s.key,label:s.label})),...products.filter(g=>!g.optional&&g.state==='missing').map(g=>({type:'product',key:g.key,label:g.label})),...selected.filter(s=>s.usability==='missing'&&!represented.has(s.ref)).map(s=>({type:'selectedSource',key:s.ref,label:'Inhoud van '+s.title}))];
+ const pending=[...sources,...products].filter(g=>g.state==='pending');
+ return {inputs,products,sources,available,selected,missing,pending};
 }
 export function selectedSourceEntries(project,phase,catalogId){
  const refs=getProductSources(project,phase,catalogId);
@@ -319,7 +381,7 @@ export function migrateProductInputs(project){
   const ref='source:'+next.sources.at(-1).id;
   if(sourceRequirements.has(r.key))for(const item of catalog[r.phase]||[]){
    if(!item.requirements.includes(r.key))continue;
-   next=setProductSources(next,r.phase,item.id,[...getProductSources(next,r.phase,item.id),ref]);
+   next=assignSourceRole(next,r.phase,item.id,ref,r.key);
   }
  }
  return next;

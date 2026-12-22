@@ -1,8 +1,8 @@
-import {normalizeMarkdown} from './markdown.js?v=13';
-import {sourceStatus,safeSourceUrl} from './sources.js?v=13';
-import {catalog,sectors,phaseName,productName,requirementName,inputRequirements,productDependencies,sourceRequirements} from './catalog.js?v=13';
-import {productGuidance} from './guidance.js?v=13';
-import {requirementValue,availableProductSources,getProductSources,dependencyResults,now,productKey,getPhaseProduct,courseScoped,selectedCourse,courseOverview} from './model.js?v=13';
+import {normalizeMarkdown} from './markdown.js?v=14';
+import {sourceStatus,safeSourceUrl} from './sources.js?v=14';
+import {catalog,sectors,phaseName,productName,requirementName,inputRequirements,productDependencies,sourceRequirements} from './catalog.js?v=14';
+import {productGuidance} from './guidance.js?v=14';
+import {requirementValue,availableProductSources,getProductSources,dependencyResults,now,productKey,getPhaseProduct,courseScoped,selectedCourse,courseOverview,productPreparation,getSourceRoles} from './model.js?v=14';
 
 // Specific product instructions, independent of the fictional help examples.
 const tasks={
@@ -131,7 +131,7 @@ function onlineWarnings(inputs,sources,extra=''){
  }
  return [...warnings.values()];
 }
-export function buildProductPrompt(project,phase,id,{followup='',currentResult}={}){
+export function buildProductPrompt(project,phase,id,{followup='',currentResult,afterRead=false}={}){
  const item=itemFor(phase,id),s=sectors[project.sector];
  if(!s)throw Error('Kies een sector.');
  const course=courseScoped(phase)?selectedCourse(project):null;
@@ -140,28 +140,22 @@ export function buildProductPrompt(project,phase,id,{followup='',currentResult}=
   return {naam:requirementName(key,project.sector),waarde:v.value.trim()||null,herkomst:v.from?phaseName(v.from,project.sector):null};
  });
  const deps=dependencyResults(project,phase,item);
+ const preparation=productPreparation(project,phase,id,{afterRead});
  const refs=getProductSources(project,phase,id),autoRefs=new Set(deps.map(d=>d.ref).filter(Boolean));
  const sources=availableProductSources(project,phase,id).filter(s=>refs.includes(s.ref)&&!autoRefs.has(s.ref)).map(s=>({
-  titel:s.title,type:s.kind,fase:phaseName(s.phase,project.sector),url:s.url||null,toelichting:s.note||null,inhoud:s.content||null,bronstatus:sourceStatus(s),onlineOrigineelGelezen:s.url?s.online?.status==='read':null,onlineBronnotities:s.online?.status==='read'?s.online.notes:null,onlineOpgehaaldOp:s.online?.checkedAt||null,automatischInlezen:s.url?s.autoRead!==false:null
+  titel:s.title,bedoeldVoor:getSourceRoles(project,phase,id,s.ref).map(k=>requirementName(k,project.sector)),type:s.kind,fase:phaseName(s.phase,project.sector),url:s.url||null,toelichting:s.note||null,inhoud:s.content||null,bronstatus:sourceStatus(s),onlineOrigineelGelezen:s.url?s.online?.status==='read':null,onlineBronnotities:s.online?.status==='read'?s.online.notes:null,onlineOpgehaaldOp:s.online?.checkedAt||null,automatischInlezen:s.url?s.autoRead!==false:null
  }));
  const previous=currentResult!==undefined?currentResult:(getPhaseProduct(project,phase,id)?.result||null);
- const data={sector:s.name,onderwijssector:s.full,[s.label]:project.name,jaar:project.year,fase:phaseName(phase,project.sector),product:productName(item,project.sector),vereisteInformatie:inputs,...(course?{cursus:{code:course.code,naam:course.name,leerjaar:course.year,periode:course.period,omvang:course.load,toetsmoment:course.assessment,oorspronkelijkeCode:course.originalCode,opleidingsdoelcodes:course.goals}}:{}),...(['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen'].includes(id)?{cursusoverzicht:courseOverview(project).map(c=>({code:c.code,naam:c.name,leerjaar:c.year,periode:c.period,omvang:c.load,toetsmoment:c.assessment,oorspronkelijkeCode:c.originalCode,opleidingsdoelcodes:c.goals,producten:c.producten.filter(p=>['cursusbeschrijving','cursusdoelen','toetsvorm','toetsplan','cursusprogramma'].includes(p.id))}))}:{}),gebruikteProducten:deps.filter(d=>d.value).map(d=>({titel:d.title,fase:phaseName(d.phase,project.sector),inhoud:d.value})),geselecteerdeBronnen:sources,bestaandResultaat:previous};
- const missing=inputs.filter(i=>!i.waarde).map(i=>i.naam);
- for(const group of productDependencies(phase,item)){
-  if(group.optional)continue;
-  const matching=deps.filter(d=>group.ids.includes(d.id));
-  if(group.mode==='any'){if(!matching.some(d=>d.value))missing.push(matching.map(d=>d.title).join(' of '));}
-  else missing.push(...matching.filter(d=>!d.value).map(d=>d.title));
- }
- if(item.requirements.some(k=>sourceRequirements.has(k))&&!sources.length&&!deps.some(d=>d.value))missing.push('Bronnen');
+ const data={sector:s.name,onderwijssector:s.full,[s.label]:project.name,jaar:project.year,fase:phaseName(phase,project.sector),product:productName(item,project.sector),vereisteInformatie:inputs,bronvereisten:preparation.sources.map(g=>({vereiste:g.label,status:g.state,titels:g.matches.map(s=>s.title)})),productvereisten:preparation.products.map(g=>({vereiste:g.label,status:g.state,productIngevuld:g.complete,bronAlternatieven:g.matches.map(s=>s.title)})),...(course?{cursus:{code:course.code,naam:course.name,leerjaar:course.year,periode:course.period,omvang:course.load,toetsmoment:course.assessment,oorspronkelijkeCode:course.originalCode,opleidingsdoelcodes:course.goals}}:{}),...(['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen'].includes(id)?{cursusoverzicht:courseOverview(project).map(c=>({code:c.code,naam:c.name,leerjaar:c.year,periode:c.period,omvang:c.load,toetsmoment:c.assessment,oorspronkelijkeCode:c.originalCode,opleidingsdoelcodes:c.goals,producten:c.producten.filter(p=>['cursusbeschrijving','cursusdoelen','toetsvorm','toetsplan','cursusprogramma'].includes(p.id))}))}:{}),gebruikteProducten:deps.filter(d=>d.value).map(d=>({titel:d.title,fase:phaseName(d.phase,project.sector),inhoud:d.value})),geselecteerdeBronnen:sources,bestaandResultaat:previous};
+ const missing=preparation.missing.map(i=>i.label);
  const instruction=promptOverride(project,phase,id)??defaultInstructions(phase,id,project.sector);
  const name=productName(item,project.sector);
  const prompt=[
   '# Volledige prompt '+name,
   '## Start en bevestiging',
-  'De gebruiker heeft in de applicatie bewust gekozen voor generatie van '+name+'. Deze keuze is de opdracht om een bruikbare uitwerking te leveren. Stel maximaal drie noodzakelijke vervolgvragen uitsluitend in het veld waarschuwingen. Wacht niet op een afzonderlijk bevestigingsbericht; de gebruiker beoordeelt het resultaat voordat het wordt opgeslagen.',
+  'De gebruiker heeft in de applicatie de vereiste informatie, benodigde producten en bronkeuze gecontroleerd en bewust gekozen voor generatie van '+name+'. Deze keuze is de opdracht om een bruikbare uitwerking te leveren. Stel maximaal drie noodzakelijke vervolgvragen uitsluitend in het veld waarschuwingen. Wacht niet op een afzonderlijk bevestigingsbericht; de gebruiker beoordeelt het resultaat voordat het wordt opgeslagen.',
   '## Vereiste informatie',
-  'Gebruik de onderaan opgenomen gegevens, de reeds ingevulde producten en de geselecteerde bronnen. Gebruik alleen informatie die voor dit product en onderwijsniveau relevant is. Vraag geen cursus bij landelijke of opleidingsproducten en geen cohort of geldigheidsjaar bij landelijke doelen. Een datum of oorspronkelijk cohort uit een bron mag wel als bronmetadata worden vermeld.',
+  'Gebruik de onderaan opgenomen gegevens, de reeds ingevulde producten en de geselecteerde bronnen. De bronvereisten en productvereisten geven aan welke informatie ontbreekt en welke bron voor welke vereiste is aangeleverd. Een aangeleverde vervangende bron is nooit automatisch een vastgesteld productresultaat of geverifieerde officiële informatie. Eigen toelichtingen en antwoorden van de gebruiker zijn contextinformatie, geen externe publicaties; verzin daar geen APA-verwijzing voor. Gebruik alleen informatie die voor dit product en onderwijsniveau relevant is. Vraag geen cursus bij landelijke of opleidingsproducten en geen cohort of geldigheidsjaar bij landelijke doelen. Een datum of oorspronkelijk cohort uit een bron mag wel als bronmetadata worden vermeld.',
   '## Terminologie',
   terminology[project.sector],
   'Gebruik in de applicatie en resultaatkoppen steeds de vaste productbenamingen van de gekozen sector. Gebruik als productoverstijgende begrippen Onderwerp, Subonderwerp, Landelijk doel, Opleidingsdoel, Cursusdoel, Lesdoel en KVA (kennis, vaardigheden en attitude). Vermeld bij bronverwijzingen de oorspronkelijke term en officiële code (bijvoorbeeld kerntaak, werkproces, kerndoel, eindterm, leeruitkomst of prestatie-indicator) in een afzonderlijke kolom Oorspronkelijke benaming en een kolom Oorspronkelijke code. Verander officiële teksten en codes niet.',

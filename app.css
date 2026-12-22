@@ -272,3 +272,29 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 .visible-sources input:disabled{opacity:1;accent-color:var(--primary)}
 .source-form details{padding:9px 0}
 .source-form details summary{cursor:pointer;font-weight:650}
+
+/* Product first: one disclosure, with an explicit open/close control. */
+.phase-products>h2{margin:12px 0}
+.product-disclosure>summary>.toggle-text{border:1px solid var(--primary);border-radius:7px;padding:8px 13px;background:var(--paper);min-width:62px;text-align:center;flex-shrink:0}
+.product-disclosure[open]>summary>.toggle-text{background:var(--primary);color:white}
+.prerequisite-list,.contextual-source-list{display:grid;gap:8px;margin:12px 0}
+.prerequisite-row{display:grid;gap:6px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-width:0}
+.prerequisite-row p{margin:0;overflow-wrap:anywhere}
+.prerequisite-row>.btn{justify-self:start;white-space:normal;text-align:left}
+.prerequisite-member{display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
+.prerequisite-member>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.prerequisite-member input{width:18px;height:18px;flex-shrink:0;accent-color:var(--primary)}
+.prerequisite-member>.btn{min-width:58px}
+.contextual-source{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:7px;padding:5px;border:1px solid var(--line);border-radius:8px}
+.contextual-source>input{width:20px;height:20px;margin-top:12px;accent-color:var(--primary)}
+.contextual-source>.compact-source{min-width:0;border:0;margin:0;padding:0}
+.contextual-source>.compact-source>summary{padding:10px 4px;overflow-wrap:anywhere}
+.source-fixed{grid-column:2;padding:0 4px 4px;color:var(--muted);font-size:.8rem}
+.preparation-dialog{width:min(94vw,640px)}
+.preparation-section{margin:16px 0}
+.preparation-section>h3{margin:8px 0}
+.preparation-summary{margin:14px 0}
+.preparation-existing>summary{font-weight:650;cursor:pointer;margin:8px 0}
+.preparation-actions{display:flex;flex-wrap:wrap;gap:8px}
+.preparation-actions .btn{white-space:normal}
+@media(max-width:600px){.preparation-actions>.btn{width:100%}.prerequisite-member{flex-wrap:wrap}.prerequisite-row>.btn{width:100%}.contextual-source{grid-template-columns:22px minmax(0,1fr)}}
