@@ -352,6 +352,20 @@
                 }
               }
             }
+          },
+          "productId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Catalogusproduct dat de aangeleverde bron bevat; los van de selectie voor een ander product."
+          },
+          "productCourseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursus of module waarop een bestaand cursusgebonden product betrekking heeft."
           }
         }
       }

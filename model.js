@@ -1,7 +1,7 @@
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=17';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=17';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=17';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=17';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=18';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=18';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=18';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=18';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -130,6 +130,24 @@ export function startplanMarkdown(project,goal){
 }
 // The shared register contains supplied sources and completed product content.
 const phaseIndex=id=>phases.findIndex(x=>x.id===id);
+// The source's product identity is not the same as a selection for another product.
+export function sourceProduct(project,source){
+ const location=productLocation(source?.productId);
+ if(!location)return null;
+ const course=courseScoped(location.phase)?(project.courses||[]).find(c=>c.id===source.productCourseId):null;
+ if(courseScoped(location.phase)&&!course)return null;
+ return {id:location.item.id,phase:location.phase,courseId:course?.id||null,label:productName(location.item,project.sector),title:productName(location.item,project.sector)+(course?' · '+course.code+' '+course.name:'')};
+}
+function sourceRepresents(project,source,id,courseId){
+ const target=sourceProduct(project,source);
+ return Boolean(target&&target.id===id&&(!courseScoped(target.phase)||target.courseId===courseId));
+}
+export function automaticSourceRefs(project,phase,id,courseId=project.activeCourseId){
+ const item=catalog[phase]?.find(p=>p.id===id);
+ if(!item)return [];
+ const dependencies=dependencyResults(project,phase,item,courseId);
+ return project.sources.filter(s=>s.requiredFor?.includes(id)||sourceRepresents(project,s,id,courseId)||dependencies.some(d=>sourceRepresents(project,s,d.id,d.courseId))).map(s=>'source:'+s.id);
+}
 export function saveSource(project,phase,data,id=null){
  const title=clean(data.title);
  if(!title)throw Error('Vul de titel van de bron in.');
@@ -138,6 +156,17 @@ export function saveSource(project,phase,data,id=null){
  const url=clean(data.url);
  if(url){let parsed;try{parsed=new URL(url)}catch{throw Error('Vul een geldige URL in.');}if(!safeSourceUrl(url))throw Error('Gebruik een HTTP of HTTPS URL zonder inloggegevens.');}
  const source={...old,id:old?.id||uid(),title,url,requiredFor:Array.isArray(data.requiredFor)?[...new Set(data.requiredFor.filter(x=>productLocation(x)))]:old?.requiredFor||[],note:clean(data.note),content:typeof data.content==='string'?data.content:'',phase:old?.phase||phase,autoRead:data.autoRead!==false,online:onlineRecord({...data,url})||onlineRecord({...old,url})||null,status:old?.status||'aangeleverd',createdAt:old?.createdAt||now(),updatedAt:now()};
+ const requested=Object.hasOwn(data,'productId')?clean(data.productId):clean(old?.productId);
+ if(requested){
+  const location=productLocation(requested);
+  if(!location)throw Error('Kies een geldig product bij deze bron.');
+  source.productId=requested;
+  const courseId=Object.hasOwn(data,'productCourseId')?data.productCourseId:old?.productCourseId;
+  if(courseScoped(location.phase)){
+   if(!(project.courses||[]).some(c=>c.id===courseId))throw Error('Kies de '+sectors[project.sector].course.toLowerCase()+' waarop dit bestaande product betrekking heeft.');
+   source.productCourseId=courseId;
+  }else source.productCourseId=null;
+ }else{source.productId=null;source.productCourseId=null;}
  source.discovery=discoveryRecord({...source,discovery:data.discovery||old?.discovery});
  return {...project,sources:old?project.sources.map(s=>s.id===old.id?source:s):[...project.sources,source],updatedAt:now()};
 }
@@ -152,8 +181,8 @@ export function updateSourceOnline(project,id,url,online){
  return {...project,sources:project.sources.map(s=>s.id===id?{...s,online:record,updatedAt:now()}:s),updatedAt:now()};
 }
 export function sourceSearchContext(project,phase,itemId,source){
- const sector=sectors[project.sector],programme=programmeDetails(project.sector,project.programme),item=catalog[phase]?.find(p=>p.id===itemId),course=courseScoped(phase)?selectedCourse(project):null;
- return {sector:sector?.name||project.sector,onderwijssector:sector?.full||'',opleiding:project.name,jaar:project.year,opleidingstype:programme?.label||'',studielast:programme?programme.credits+' EC':'',fase:phaseName(phase,project.sector),product:item?productName(item,project.sector):'',cursus:course?.name||'',leerjaar:course?.year||'',bronvereisten:getSourceRoles(project,phase,itemId,source.ref||'source:'+source.id).map(k=>requirementName(k,project.sector))};
+ const sector=sectors[project.sector],programme=programmeDetails(project.sector,project.programme),item=catalog[phase]?.find(p=>p.id===itemId),target=sourceProduct(project,source),course=target?(project.courses||[]).find(c=>c.id===target.courseId):courseScoped(phase)?selectedCourse(project):null;
+ return {sector:sector?.name||project.sector,onderwijssector:sector?.full||'',opleiding:project.name,jaar:project.year,opleidingstype:programme?.label||'',studielast:programme?programme.credits+' EC':'',fase:phaseName(target?.phase||phase,project.sector),product:target?.label||(item?productName(item,project.sector):''),...(target&&target.id!==itemId?{gebruiktVoor:item?productName(item,project.sector):''}:{}),cursus:course?.name||'',leerjaar:course?.year||'',bronvereisten:getSourceRoles(project,phase,itemId,source.ref||'source:'+source.id).map(k=>requirementName(k,project.sector))};
 }
 export function updateSourceDiscovery(project,id,result){
  const source=project.sources.find(s=>s.id===id);if(!source||!result||result.signature!==discoverySignature(source))return project;
@@ -180,13 +209,16 @@ export function editLegacyProduct(project,id,title,markdown){
  return {...project,products:project.products.map(prod=>prod.id===id&&prod.type==='legacy'?{...prod,title:clean(title),markdown:String(markdown),updatedAt:now()}:prod),updatedAt:now()};
 }
 export function sourceEntries(project){
- const external=project.sources.map(s=>({ref:'source:'+s.id,title:s.title,requiredFor:s.requiredFor||[],kind:'Bron',phase:s.phase||'start',url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),discovery:discoveryRecord(s),updatedAt:s.updatedAt||''}));
+ const external=project.sources.map(s=>{
+  const target=sourceProduct(project,s);
+  return {ref:'source:'+s.id,title:s.title,requiredFor:s.requiredFor||[],kind:'Bron',phase:target?.phase||s.phase||'start',productId:target?.id||null,productCourseId:target?.courseId||null,productLabel:target?.title||null,url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),discovery:discoveryRecord(s),updatedAt:s.updatedAt||''};
+ });
  const internal=project.products.filter(p=>(p.type==='phase-product'&&clean(p.result))||(p.type==='legacy'&&clean(p.markdown))).map(p=>({ref:'product:'+p.id,title:p.title+((project.courses||[]).find(c=>c.id===p.courseId)?' · '+(project.courses||[]).find(c=>c.id===p.courseId).code+' '+(project.courses||[]).find(c=>c.id===p.courseId).name:''),kind:'Product',courseId:p.courseId,phase:p.phase||'start',catalogId:p.catalogId,content:p.type==='legacy'?p.markdown:p.result,updatedAt:p.updatedAt||''}));
  return [...external,...internal];
 }
 export function getProductSources(project,phase,catalogId,courseId=project.activeCourseId){
  const refs=project.context?.productSources?.[productKey(project,phase,catalogId,courseId)];
- return [...new Set([...(Array.isArray(refs)?refs.filter(ref=>typeof ref==='string'):[]),...project.sources.filter(s=>s.requiredFor?.includes(catalogId)).map(s=>'source:'+s.id)])];
+ return [...new Set([...(Array.isArray(refs)?refs.filter(ref=>typeof ref==='string'):[]),...automaticSourceRefs(project,phase,catalogId,courseId)])];
 }
 function hasSourcePath(project,entry,goal,visited=new Set()){
  if(entry.kind!=='Product'||!entry.catalogId)return false;
@@ -213,7 +245,7 @@ export function availableProductSources(project,phase,catalogId){
 export function setProductSources(project,phase,catalogId,refs){
  if(!catalog[phase]?.some(p=>p.id===catalogId))throw Error('Onbekend product.');
  const allowed=new Set(availableProductSources(project,phase,catalogId).map(s=>s.ref));
- const mandatory=new Set(project.sources.filter(s=>s.requiredFor?.includes(catalogId)).map(s=>'source:'+s.id));
+ const mandatory=new Set(automaticSourceRefs(project,phase,catalogId));
  const selected=[...new Set(refs.filter(ref=>allowed.has(ref)&&!mandatory.has(ref)))];
  const scope=productKey(project,phase,catalogId);
  const productSources={...project.context?.productSources,[scope]:selected};
@@ -264,41 +296,57 @@ export function productPreparation(project,phase,id,{afterRead=false}={}){
   return {key,label:requirementName(key,project.sector),value:v.value,from:v.from,courseField,available:!!clean(v.value)};
  });
  const deps=dependencyResults(project,phase,item),autoRefs=new Set(deps.filter(d=>d.value&&d.ref).map(d=>d.ref));
+ const linkedRefs=new Set(automaticSourceRefs(project,phase,id));
  const refs=new Set([...getProductSources(project,phase,id),...autoRefs]);
  const available=availableProductSources(project,phase,id);
- const selected=available.filter(s=>refs.has(s.ref)).map(s=>({...s,automatic:autoRefs.has(s.ref)||s.requiredFor?.includes(id),roles:getSourceRoles(project,phase,id,s.ref),usability:sourceUsability(s,{afterRead})}));
+ const selected=available.filter(s=>refs.has(s.ref)).map(s=>({...s,automatic:autoRefs.has(s.ref)||linkedRefs.has(s.ref),roles:getSourceRoles(project,phase,id,s.ref),usability:sourceUsability(s,{afterRead})}));
  const explicit=item.requirements.filter(key=>sourceRequirements.has(key));
  const groups=productDependencies(phase,item);
  const sourceState=matches=>matches.some(s=>s.usability==='available')?'available':matches.some(s=>s.usability==='pending')?'pending':'missing';
  const roleMap=project.context?.productSourceRoles?.[productKey(project,phase,id)]||{};
+ const ownSources=selected.filter(s=>sourceRepresents(project,s,id,project.activeCourseId));
  const candidateMatches=key=>{
   const assigned=selected.filter(s=>s.roles.includes(key));
   if(assigned.length||Object.hasOwn(roleMap,key))return {matches:assigned,inferred:false};
-  const matches=selected.filter(s=>!autoRefs.has(s.ref)&&!s.roles.length);
+  const matches=selected.filter(s=>!autoRefs.has(s.ref)&&!s.roles.length&&!s.productId);
   return {matches,inferred:matches.length>0};
  };
+ const unique=list=>[...new Map(list.map(s=>[s.ref,s])).values()];
  const sources=explicit.map(key=>{
-  const {matches,inferred}=candidateMatches(key);
-  return {key,label:requirementName(key,project.sector),matches,inferred,state:sourceState(matches),optional:false};
+  const candidate=candidateMatches(key);
+  // A classified national profile may supply original qualification goals.
+  // It is a candidate, not an assertion that all official text is complete.
+  const relevant=key==='Officieel landelijk profiel'?ownSources:key==='Officiële doeltekst en bron'?selected.filter(s=>['landelijk-opleidingsprofiel','landelijke-doelen'].includes(s.productId)):ownSources;
+  const matches=unique([...relevant,...candidate.matches]);
+  return {key,label:requirementName(key,project.sector),matches,inferred:candidate.inferred||relevant.length>0,state:sourceState(matches),optional:false};
  });
  const products=groups.map(group=>{
-  const members=deps.filter(d=>group.ids.includes(d.id));
+  const members=deps.filter(d=>group.ids.includes(d.id)).map(d=>{
+   const existingSources=selected.filter(s=>sourceRepresents(project,s,d.id,d.courseId));
+   return {...d,existingSources,sourceState:sourceState(existingSources)};
+  });
   const complete=group.mode==='any'?members.some(d=>d.value):members.length>0&&members.every(d=>d.value);
-  const {matches,inferred}=complete?{matches:[],inferred:false}:candidateMatches(group.key);
-  return {key:group.key,label:requirementName(group.key,project.sector),members,mode:group.mode,optional:group.optional,complete,matches,inferred,state:complete?'available':sourceState(matches)};
+  const states=members.map(d=>d.value?'available':d.sourceState);
+  const typedState=group.mode==='any'?(states.includes('available')?'available':states.includes('pending')?'pending':'missing'):(states.length&&states.every(s=>s==='available')?'available':states.length&&!states.includes('missing')?'pending':'missing');
+  const candidate=complete?{matches:[],inferred:false}:candidateMatches(group.key);
+  const typed=members.flatMap(d=>d.existingSources);
+  const matches=unique([...typed,...candidate.matches]);
+  const fallback=sourceState(candidate.matches.filter(s=>!members.some(d=>sourceRepresents(project,s,d.id,d.courseId))));
+  const state=complete||typedState==='available'||fallback==='available'?'available':typedState==='pending'||fallback==='pending'?'pending':'missing';
+  return {key:group.key,label:requirementName(group.key,project.sector),members,mode:group.mode,optional:group.optional,complete,matches,inferred:candidate.inferred,state,existingProvided:typedState==='available'&&!complete};
  });
  const missingGroups=[...sources.filter(s=>s.state==='missing'),...products.filter(g=>!g.optional&&g.state==='missing')];
  const represented=new Set(missingGroups.filter(g=>!g.inferred).flatMap(g=>g.matches.map(s=>s.ref)));
  const missing=[...inputs.filter(i=>!i.available).map(i=>({type:'input',key:i.key,label:i.label})),...sources.filter(s=>s.state==='missing').map(s=>({type:'source',key:s.key,label:s.label})),...products.filter(g=>!g.optional&&g.state==='missing').map(g=>({type:'product',key:g.key,label:g.label})),...selected.filter(s=>s.usability==='missing'&&!represented.has(s.ref)).map(s=>({type:'selectedSource',key:s.ref,label:'Inhoud van '+s.title}))];
  const pending=[...sources,...products].filter(g=>g.state==='pending');
- return {inputs,products,sources,available,selected,missing,pending};
+ return {inputs,products,sources,available,selected,missing,pending,existingSources:ownSources};
 }
 export function selectedSourceEntries(project,phase,catalogId){
  const refs=getProductSources(project,phase,catalogId);
  return sourceEntries(project).filter(s=>refs.includes(s.ref));
 }
-function sourceEntryMarkdown(project,entry){
- return '### '+entry.title+'\n\n**Type:** '+entry.kind+'\n\n**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
+export function sourceEntryMarkdown(project,entry){
+ return '### '+entry.title+'\n\n**Type:** '+(entry.productLabel?'Bestaand product':entry.kind)+'\n\n'+(entry.productLabel?'**Product:** '+entry.productLabel+'\n\n':'')+'**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
  (entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
  ('**Status:** '+sourceStatus(entry)+'\n\n')+
  (entry.online?.status==='read'?'**'+(entry.online.method==='direct'?'Opgehaalde brontekst':'Online bronnotities')+':**\n\n'+markdownToProse(entry.online.notes)+'\n\n':'')+

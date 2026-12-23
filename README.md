@@ -74,3 +74,11 @@ Een externe bron kan alleen met een titel worden toegevoegd. Als tekst of een bi
 Voor breed zoeken op websites kan een eigen Tavily sleutel in AI instellingen worden ingesteld. Zonder zoeksleutel worden openbare Crossref publicatiegegevens doorzocht en passende officiële sectorportalen geraadpleegd. De AI sleutel blijft nodig om webdocumenten te verwerken. Beschikbaarheid hangt af van externe diensten en toegang tot de documenten. Een gevonden URL zonder bevestigde inhoud geldt niet als ingelezen bron.
 
 Titel, URL, datum van opvragen, zoekcontext en bronnotities blijven per gevonden document in het projectbestand beschikbaar voor volgende producten. De oorspronkelijke brontitel, URL en eigen tekst blijven apart. Zoekresultaten zijn niet automatisch identiek aan de bedoelde bron; controleer documentversie, geldigheid en toepasselijkheid. De zoeknotities staan ook in de Markdown uitvoer Bronnen. Zoek en AI sleutels blijven in de browser en worden niet geëxporteerd.
+
+## Bestaande producten als bronnen (0.14.0)
+
+Elke productweergave begint met **Bronnen voor ...**. Bij het toevoegen of bewerken van een bron kies je welk bestaand product het document bevat, of Algemene bron wanneer het document alleen informatie levert. Productnamen worden gebruikt volgens de gekozen onderwijssector; bij een cursusgebonden product kies je ook de cursus, module, het thema of vak. De classificatie is los van de keuze om een bron te gebruiken bij een ander product.
+
+Een bestaand product met aangeleverde tekst of opgehaalde bronnotities is direct bruikbaar als bron. De planner selecteert het automatisch bij het product zelf en bij producten waarvoor het een voorwaarde is. Een titel of niet gelezen URL geeft nog geen beschikbare inhoud. Een bestaande bron wordt niet gekopieerd naar een nieuw resultaat; de originele titel, URL en inhoud blijven behouden. Via de bron kan de inhoud ook als Markdown worden gedownload. Een koppeling aan een product kan worden aangepast of verwijderd zonder de broninhoud te verliezen.
+
+Een kwalificatiedossier of landelijk opleidingsprofiel is een bestaand officieel document. Voeg het als bron toe; indien gewenst kan de planner een samenvatting maken, maar geen nieuw officieel document. Controleer altijd de oorspronkelijke versie en toepasselijkheid.
