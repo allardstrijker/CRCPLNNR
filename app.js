@@ -1,14 +1,14 @@
-import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=19';
-import {requirementGuidance} from './requirements.js?v=19';
-import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=19';
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=19';
-import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=19';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=19';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=19';
-import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=19';
-import {productGuidance} from './guidance.js?v=19';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=19';
-import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProduct,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=19';
+import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=20';
+import {requirementGuidance} from './requirements.js?v=20';
+import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=20';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=20';
+import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=20';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=20';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=20';
+import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=20';
+import {productGuidance} from './guidance.js?v=20';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=20';
+import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProduct,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=20';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -58,7 +58,7 @@ function refreshProducts(project){
  if(sourceEntries(q).length||q.products.some(x=>x.type==='sources'))q=saveProduct(q,'sources','Bronnen',sourceMarkdown(q));
  return q;
 }
-function replaceProject(project,show=false){active=project;projects=projects.map(x=>x.id===project.id?project:x);return store(show);}
+function replaceProject(project,show=false){active=project;projects=projects.map(x=>x.id===project.id?project:x);syncProductAvailability();return store(show);}
 function updateStoredProject(project){if(active?.id===project.id)return replaceProject(project);projects=projects.map(x=>x.id===project.id?project:x);return store();}
 const projectNeedsDetails=project=>needsDetails(project)||(requiresProgramme(project.sector)&&!programmeDetails(project.sector,project.programme));
 const projectDraft=project=>({sector:project.sector,name:project.name,year:project.year,programmeType:project.programme?.type||'',programmeCredits:project.programme?.type==='master'?project.programme.credits:60});
@@ -450,14 +450,14 @@ function sourceRequirementRows(item,prep,close=null,resume=null){
    el('strong',{},group.label),p(requirementState(group),'helper'),
    group.matches.length?p(group.matches.map(s=>s.title).join(', '),'helper'):p(sourceQuestion(group.key),'helper'),
    group.state!=='available'?guidanceBlock(group.key):null,
-   group.state==='missing'?actions(btn(['Organisatiedoel','Toekomstbeeld'].includes(group.key)?'Antwoord geven':'Bron toevoegen',()=>add(group.key,['Organisatiedoel','Toekomstbeeld'].includes(group.key)),'secondary')):null))
+   group.state==='missing'?actions(btn(['Organisatiedoel','Toekomstbeeld','Opleidingsopdracht','Toekomstbeeld opleiding'].includes(group.key)?'Antwoord geven':'Bron toevoegen',()=>add(group.key,['Organisatiedoel','Toekomstbeeld','Opleidingsopdracht','Toekomstbeeld opleiding'].includes(group.key)),'secondary')):null))
  ];
 }
 function productSourceSelector(item,scope){
  const prep=productPreparation(active,phase,item.id),refs=new Set(prep.selected.map(s=>s.ref));
  const existingRefs=new Set(prep.existingSources.map(s=>s.ref));
  const candidates=[...prep.available].sort((a,b)=>Number(existingRefs.has(b.ref))-Number(existingRefs.has(a.ref)));
- const overview=['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen'].includes(item.id)&&(active.courses||[]).length;
+ const overview=['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen','dekking-landelijk'].includes(item.id)&&(active.courses||[]).length;
  const selector=el('section',{class:'visible-sources','data-product-source-picker':item.id,id:'sources-'+item.id},
   h(4,'Bronnen voor '+productName(item,active.sector)),
   p('Voeg een bestaand product toe als bron, of kies de bronnen waarmee je een nieuwe uitwerking wilt maken. Voorwaardelijke producten zijn al geselecteerd.','helper'),
@@ -753,15 +753,23 @@ function followupPanel(item,scope){
  ],false,'product-prompt-disclosure');
  panel.dataset.followupFor=item.id;panel.hidden=!result.trim();return panel;
 }
+function syncProductAvailability(){
+ if(!active)return;
+ for(const mark of document.querySelectorAll('[data-product-availability]')){
+  mark.hidden=!productAvailable(active,phase,mark.dataset.productAvailability);
+ }
+}
 function phaseProduct(item,scope){
  const name=productName(item,active.sector),key=scope+':product:'+item.id;
  const help=productHelp(item.id,name,scope+':selected:'+item.id,'row-help');
+ const mark=el('span',{class:'product-available','data-product-availability':item.id,role:'img','aria-label':'Product beschikbaar',title:'Product beschikbaar'},'✓');
+ mark.hidden=!productAvailable(active,phase,item.id);
  const initiallyOpen=opened.get(key)===true;
  const body=el('div',{class:'section-body',id:'product-body-'+item.id});body.hidden=!initiallyOpen;
  const toggle=el('button',{class:'btn secondary product-open',type:'button','aria-expanded':String(initiallyOpen),'aria-controls':body.id,onclick:()=>{
   const isOpen=body.hidden;body.hidden=!isOpen;opened.set(key,isOpen);toggle.textContent=isOpen?'Sluit':'Open';toggle.setAttribute('aria-expanded',String(isOpen));if(isOpen){populate();syncPromptPreviews();}
  }},initiallyOpen?'Sluit':'Open');
- const section=el('section',{class:'section-disclosure product-disclosure product-shell',id:'product-'+item.id},el('div',{class:'product-shell-header'},help,toggle),body);
+ const section=el('section',{class:'section-disclosure product-disclosure product-shell',id:'product-'+item.id},el('div',{class:'product-shell-header'},help,mark,toggle),body);
  function populate(){
   if(body.childElementCount)return;
   if(courseScoped(phase)&&!selectedCourse(active)){

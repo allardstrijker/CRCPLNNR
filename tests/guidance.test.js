@@ -4,8 +4,8 @@ import {catalog,sectors} from '../catalog.js';
 import {productGuidance,guidanceProductIds} from '../guidance.js';
 
 const ids=['project-details','sources',...Object.values(catalog).flat().map(x=>x.id)];
-test('every one of the 57 product and start guidance records covers all five sectors',()=>{
- assert.equal(ids.length,57);
+test('every one of the 59 product and start guidance records covers all five sectors',()=>{
+ assert.equal(ids.length,59);
  assert.deepEqual(new Set(guidanceProductIds),new Set(ids));
  for(const id of ids){
   const exampleSet=new Set();

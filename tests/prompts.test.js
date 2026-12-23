@@ -5,9 +5,9 @@ import {createProject,setRequirement,saveSource,setProductSources,savePhaseProdu
 import {defaultInstructions,buildProductPrompt,promptProductIds,savePrompt,promptOverride,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from '../prompts.js';
 import {KEY_STORAGE,MODEL_STORAGE,DEFAULT_MODEL,readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini} from '../gemini.js';
 
-test('every one of 55 products has a concrete sector-specific prompt, without illustrative project content',()=>{
+test('every one of 57 products has a concrete sector-specific prompt, without illustrative project content',()=>{
  const list=Object.entries(catalog).flatMap(([phase,products])=>products.map(p=>[phase,p]));
- assert.equal(list.length,55);assert.deepEqual(new Set(promptProductIds),new Set(list.map(([,p])=>p.id)));
+ assert.equal(list.length,57);assert.deepEqual(new Set(promptProductIds),new Set(list.map(([,p])=>p.id)));
  for(const sector of Object.keys(sectors)){
   const project=createProject(sector,'Andere opleiding of vakgebied','2027');
   for(const [phase,item] of list){

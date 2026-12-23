@@ -27,11 +27,11 @@ test('all requirements have concrete persistent guidance and a sector-appropriat
 test('existing curriculum structure is optional and provided content remains available in the prompt',()=>{
  let p=createProject('hbo','Studie','2026',{type:'bachelor'});
  p=savePhaseProduct(p,'landelijk','landelijke-doelen','LaD1: doeltekst.');
- let prep=productPreparation(p,'landelijk','dekking-landelijk');
+ let prep=productPreparation(p,'opleiding','dekking-landelijk');
  assert.equal(prep.inputs.find(i=>i.key==='Bestaande ontwerpstructuur').optional,true);
  assert.ok(!prep.missing.some(i=>i.key==='Bestaande ontwerpstructuur'));
- p=setRequirement(p,'landelijk','Bestaande ontwerpstructuur','Leerjaar 1: cursus A.');
- const prompt=buildProductPrompt(p,'landelijk','dekking-landelijk').prompt;
+ p=setRequirement(p,'opleiding','Bestaande ontwerpstructuur','Leerjaar 1: cursus A.');
+ const prompt=buildProductPrompt(p,'opleiding','dekking-landelijk').prompt;
  assert.match(prompt,/Bestaande curriculumonderdelen/);
  assert.match(prompt,/Leerjaar 1: cursus A/);
  assert.match(prompt,/Beoordeel dekking dan niet/);

@@ -1,5 +1,5 @@
-import {onlineEligible,safeSourceUrl,onlineRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=19';
-import {readOnlineSource,MODELS} from './gemini.js?v=19';
+import {onlineEligible,safeSourceUrl,onlineRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=20';
+import {readOnlineSource,MODELS} from './gemini.js?v=20';
 export const SEARCH_KEY_STORAGE='crcplnnr.search.key.v1';
 export function readSearchKey(storage){try{return storage.getItem(SEARCH_KEY_STORAGE)||'';}catch{return '';}}
 export function saveSearchKey(storage,key){const value=String(key||'').trim();if(/\s/.test(value))throw Error('De zoeksleutel bevat spaties.');if(value)storage.setItem(SEARCH_KEY_STORAGE,value);else storage.removeItem(SEARCH_KEY_STORAGE);return value;}

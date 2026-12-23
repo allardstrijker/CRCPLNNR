@@ -1,8 +1,8 @@
-import {optionalInformation} from './requirements.js?v=19';
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=19';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=19';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=19';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=19';
+import {optionalInformation} from './requirements.js?v=20';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=20';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=20';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=20';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=20';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -19,10 +19,59 @@ export function createProject(sector,name,year,programme=null){
 }
 export function updateDetails(project,sector,name,year,programme=sector===project.sector?project.programme:null){return {...project,...validateDetails(sector,name,year),programme:programmeDetails(sector,programme),updatedAt:now()}}
 export function projectTitle(project){return project.name||'Naamloos project'}
+// Release 0.16.0: the existing national-coverage product is now an
+// education-level product. Keep its stable product ID and source references.
+export function migrateMovedProducts(project){
+ const id='dekking-landelijk',from='landelijk',to='opleiding',oldScope=from+':'+id,newScope=to+':'+id;
+ const context={...project.context},planned={...project.planned};
+ const history=[];
+ let changed=false;
+ if(Array.isArray(planned[from])&&planned[from].includes(id)){
+  planned[from]=planned[from].filter(x=>x!==id);
+  planned[to]=[...new Set([...(Array.isArray(planned[to])?planned[to]:[]),id])];changed=true;
+ }
+ const requirements=context.phaseInputs||{},key='Bestaande ontwerpstructuur';
+ if(Object.hasOwn(requirements[from]||{},key)){
+  const old={...requirements[from]},next={...requirements[to]};
+  if(!clean(next[key]))next[key]=old[key];
+  else if(old[key]!==next[key])history.push({field:'phaseInputs',key,value:old[key]});
+  delete old[key];context.phaseInputs={...requirements,[from]:old,[to]:next};changed=true;
+ }
+ for(const field of ['productSources','productSourceRoles','productPrompts','productFollowups','productWarnings']){
+  const values=context[field]||{};
+  if(!Object.hasOwn(values,oldScope))continue;
+  const old=values[oldScope],current=values[newScope],next={...values};delete next[oldScope];
+  if(current===undefined)next[newScope]=old;
+  else if(field==='productSources'||field==='productWarnings')next[newScope]=[...new Set([...(Array.isArray(current)?current:[]),...(Array.isArray(old)?old:[])])];
+  else if(field==='productSourceRoles'){
+   next[newScope]={...old,...current};
+   for(const role of Object.keys(old||{}))next[newScope][role]=[...new Set([...(Array.isArray(current?.[role])?current[role]:[]),...(Array.isArray(old[role])?old[role]:[])])];
+  }else if(!clean(current))next[newScope]=old;
+  else if(old!==current)history.push({field,key:oldScope,value:old});
+  context[field]=next;changed=true;
+ }
+ const originals=(project.products||[]).filter(p=>p.phase===from&&p.catalogId===id);
+ let products=project.products;
+ if(originals.length){
+  const current=(products||[]).find(p=>p.phase===to&&p.catalogId===id);
+  const primary=current&&clean(current.result)?current:originals.find(p=>clean(p.result))||current||originals[0];
+  products=products.map(p=>{
+   if(p.catalogId!==id||![from,to].includes(p.phase))return p;
+   if(p===primary)return {...p,phase:to};
+   // A conflicting imported copy remains an independent, editable product;
+   // retain its original ID, full Markdown and references rather than delete it.
+   const {catalogId,courseId,...copy}=p;
+   return {...copy,type:'legacy',phase:to,title:'Eerdere '+p.title};
+  });changed=true;
+ }
+ if(history.length)context.movedProductHistory=[...(Array.isArray(context.movedProductHistory)?context.movedProductHistory:[]),...history];
+ return changed?{...project,context,planned,products}:project;
+}
 export function validateProject(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Dit projectbestand bevat geen geldig CRCPLNNR project.');
  if(raw.schemaVersion===1) return migrateLegacy(raw);
  if(raw.schemaVersion!==2||typeof raw.id!=='string'||!raw.id||!Array.isArray(raw.products))throw Error('Dit projectbestandsformaat wordt niet ondersteund.');
+ raw=migrateMovedProducts(raw);
  // Incomplete migrated projects may be completed on opening.
  if(!raw.legacy)validateDetails(raw.sector,raw.name,raw.year);
  else if(!clean(raw.name))throw Error('Projectnaam ontbreekt.');
@@ -286,6 +335,13 @@ export function sourceUsability(entry,{afterRead=false}={}){
  if(!afterRead&&(needsOnlineRead(entry)||needsSourceSearch(entry)))return 'pending';
  return 'missing';
 }
+// A saved result or a usable source explicitly classified as this product is
+// available. An arbitrary supporting source or a title alone is not enough.
+export function productAvailable(project,phase,id,courseId=project.activeCourseId){
+ if(productLocation(id)?.phase!==phase||(courseScoped(phase)&&!(project.courses||[]).some(c=>c.id===courseId)))return false;
+ if(clean(getPhaseProduct(project,phase,id,courseId)?.result))return true;
+ return (project.sources||[]).some(source=>sourceRepresents(project,source,id,courseId)&&sourceUsability(source,{afterRead:true})==='available');
+}
 // The same preparation report powers the interface and the full prompt.
 export function productPreparation(project,phase,id,{afterRead=false}={}){
  const item=catalog[phase]?.find(p=>p.id===id);
@@ -497,7 +553,13 @@ export function refreshPhaseProducts(project){
  return {...project,products:project.products.map(prod=>{
   const item=catalog[prod.phase]?.find(x=>x.id===prod.catalogId);
   if(!item||typeof prod.result!=='string')return prod;
-  const result=markdownToProse(prod.result),title=productName(item,project.sector),markdown=productMarkdown(project,prod.phase,item,result);
+  const title=productName(item,project.sector);
+  let result=markdownToProse(prod.result);
+  if(prod.phase==='instelling'&&['visie','missie'].includes(prod.catalogId)){
+   const old=prod.catalogId==='visie'?'Visie':'Missie';
+   result=result.replace(new RegExp('^(# '+old+'|## (?:Onderbouwing|Referenties) '+old+')(?=\\s*$)','gm'),heading=>heading.slice(0,-old.length)+title);
+  }
+  const markdown=productMarkdown(project,prod.phase,item,result);
   return title===prod.title&&markdown===prod.markdown&&result===prod.result?prod:{...prod,title,result,markdown,updatedAt:now()};
  })};
 }

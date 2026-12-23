@@ -1,9 +1,9 @@
-import {programmeDetails,programmeSource,programmeYears} from './programme.js?v=19';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=19';
-import {sourceStatus,safeSourceUrl,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=19';
-import {catalog,sectors,phaseName,productName,requirementName,inputRequirements,productDependencies,sourceRequirements} from './catalog.js?v=19';
-import {productGuidance} from './guidance.js?v=19';
-import {requirementValue,availableProductSources,getProductSources,dependencyResults,now,productKey,getPhaseProduct,courseScoped,selectedCourse,courseOverview,productPreparation,getSourceRoles} from './model.js?v=19';
+import {programmeDetails,programmeSource,programmeYears} from './programme.js?v=20';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=20';
+import {sourceStatus,safeSourceUrl,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=20';
+import {catalog,sectors,phaseName,productName,requirementName,inputRequirements,productDependencies,sourceRequirements} from './catalog.js?v=20';
+import {productGuidance} from './guidance.js?v=20';
+import {requirementValue,availableProductSources,getProductSources,dependencyResults,now,productKey,getPhaseProduct,courseScoped,selectedCourse,courseOverview,productPreparation,getSourceRoles} from './model.js?v=20';
 
 // Specific product instructions, independent of the fictional help examples.
 const tasks={
@@ -15,11 +15,13 @@ const tasks={
  'vakanalyse':'Inventariseer onderwerpen en subonderwerpen vanuit doelen en actuele vakinhoud of beroepscontext. Beschrijf per onderwerp de noodzakelijke kennis, vaardigheden, attitude en toepassingssituaties. Motiveer de afbakening.',
  'dekking-landelijk':'Maak per landelijk doel de koppeling met bestaande curriculumonderdelen en lokale doelen met herleidbaar bewijs. Als nog geen bestaande curriculumonderdelen, geregistreerd programma of bruikbare bron beschikbaar zijn, lever uitsluitend een invulbare opzet per doel waarmee later dekking kan worden gecontroleerd. Beoordeel dekking dan niet en verzin geen onderdelen. Benoem bewijs, overlap en verbeteracties uitsluitend indien aantoonbaar.',
  'kadersamenhang':'Vergelijk landelijke kaders, instellingsdocumenten en lokale keuzes. Maak overeenkomsten, verschillen en ontwerpbesluiten traceerbaar.',
- 'visie':'Formuleer een samenhangende visie op leren en onderwijs. Vertaal waarden naar observeerbare ontwerpprincipes voor doelen, activiteiten, begeleiding en toetsing.',
- 'missie':'Formuleer de duurzame opdracht van de organisatie of opleiding. Beschrijf doelgroep, bestaansreden en waarde voor de omgeving in concrete, beknopte taal.',
+ 'visie':'Formuleer de visie op leren en onderwijs van de instelling als geheel, niet van een specifieke opleiding of vakgebied. Vertaal instellingswaarden naar observeerbare ontwerpprincipes voor doelen, activiteiten, begeleiding en toetsing.',
+ 'missie':'Formuleer de duurzame opdracht van de instelling als geheel, niet van een specifieke opleiding of vakgebied. Beschrijf doelgroep, bestaansreden en waarde voor de omgeving in concrete, beknopte taal.',
  'strategie':'Vertaal missie en visie naar prioriteiten, acties, middelen, verantwoordelijkheden, indicatoren en evaluatiemomenten. Maak onderscheid tussen keuzes en aannames.',
  'themas':'Selecteer en definieer strategische thema’s. Verbind elk thema met beleidsbronnen, doelen en concrete ontwerpconsequenties. Leg overlap en afbakening uit.',
  'onderwijsbeleid':'Werk uitgangspunten en afspraken voor onderwijs, toetsing, begeleiding en uitvoering uit. Scheid vastgestelde regels, open keuzes en voorgestelde besluiten per onderwerp.',
+ 'visie-opleiding':'Formuleer de specifieke visie op leren en onderwijs van het gekozen programma. Gebruik de beschikbare Visie instelling, strategische thema’s, landelijke kaders en de eigen toekomstverwachting als uitgangspunt. Beschrijf concrete onderwijsprincipes en consequenties voor doelen, leeractiviteiten, begeleiding en toetsing. Maak de specifieke lokale keuzes herkenbaar; kopieer de instellingsvisie niet. Als een instellingsvisie ontbreekt, presenteer uitsluitend een lokaal voorstel en verzin geen vastgestelde instellingskeuzes.',
+ 'missie-opleiding':'Formuleer de specifieke missie van het gekozen programma, leergebied of vakgebied. Verbind de onderwijsopdracht en bijdrage aan deelnemers en hun omgeving met de beschikbare Missie instelling en het landelijke profiel. Maak bestaansreden, doelgroep, waarde en eigen bijdrage herkenbaar. Herhaal of verzin geen instellingsmissie; indien die niet beschikbaar is, formuleer alleen een lokale conceptmissie.',
  'profiel':'Beschrijf identiteit, doelgroep, eindniveau, inhoudelijke richting en opbouw. Leg relaties met landelijke bronnen en strategische thema’s vast. Benoem keuzes voor het lokale profiel.',
  'onderwerpen':'Orden de inhoud in een samenhangende set onderwerpen. Geef per onderwerp een korte definitie, afbakening, bijdragen aan bovenliggende doelen en relevante bronnen.',
  'subonderwerpen':'Werk elk onderwerp uit in logisch afgebakende subonderwerpen. Leg relaties met inhoud, doelen en bronpassages vast. Vermijd dubbelingen en willekeurige categorieën.',

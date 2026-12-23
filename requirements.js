@@ -1,5 +1,5 @@
-import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=19';
-import {productGuidance} from './guidance.js?v=19';
+import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=20';
+import {productGuidance} from './guidance.js?v=20';
 const g=(question,explanation,example)=>({question,explanation,example});
 // Illustrative answers, not defaults or descriptions of a particular programme.
 const information={
@@ -66,6 +66,8 @@ const sources={
  'Bewijsstukken':g('Welke documenten laten de kwaliteit van het ontwerp zien?','Het bewijs maakt een controleerbare zelfevaluatie mogelijk.','Vastgestelde doelen, toetsmateriaal en evaluatieverslagen.'),
  'Ontwerp':g('Welk bestaand ontwerp wil je implementeren?','De implementatieplanning moet aansluiten op de daadwerkelijk gemaakte ontwerpkeuzes.','Het vastgestelde programma met doelen en activiteiten.'),
  'Toekomstbeeld':g('Hoe wil je dat het onderwijs en leren er in de toekomst uitzien?','Een toekomstbeeld geeft richting aan de visie. Voeg een beleidsbron toe of beschrijf het zelf.','{learnersCap} leren steeds zelfstandiger en krijgen passende feedback.'),
+ 'Toekomstbeeld opleiding':g('Hoe wil je dat {learners} in dit programma leren en zich ontwikkelen?','Beschrijf de eigen onderwijsprincipes en de gewenste ontwikkeling binnen dit programma. Gebruik de visie van de instelling wanneer die beschikbaar is. Voeg een bron toe of geef zelf antwoord.','{learnersCap} passen kennis toe in betekenisvolle situaties, krijgen gerichte feedback en leren steeds meer zelfstandig.'),
+ 'Opleidingsopdracht':g('Waartoe wordt dit onderwijsprogramma aangeboden?','Beschrijf de specifieke opdracht en bijdrage aan ontwikkeling, vervolgonderwijs, samenleving of beroepspraktijk. Gebruik de bestaande missie van de instelling als uitgangspunt.','Deelnemers bouwen kennis, vaardigheden en zelfstandigheid op om verantwoord te handelen in een herkenbare vakcontext.'),
  'Organisatiedoel':g('Wat is de opdracht of het bestaansdoel van de organisatie?','Het organisatiedoel vormt de kern van een missie. Voeg een bestaande bron toe of beschrijf het doel zelf.','Toegankelijk onderwijs bieden en deelnemers voorbereiden op hun volgende stap.')
 };
 const fields={
