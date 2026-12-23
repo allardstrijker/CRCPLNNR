@@ -1,7 +1,8 @@
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=18';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=18';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=18';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=18';
+import {optionalInformation} from './requirements.js?v=19';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=19';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=19';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=19';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=19';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -58,7 +59,7 @@ export function readLibrary(storage){
  if(single&&!projects.has(single.id))try{const project=migrateLegacy(single);projects.set(project.id,project)}catch{warnings.push('Een ouder project kon niet worden overgenomen.');}
  return {projects:[...projects.values()],activeId:saved?.activeId||null,warnings};
 }
-export function persist(storage,projects,activeId){storage.setItem(STORAGE_KEY,JSON.stringify({projects,activeId}));}
+export function persist(storage,projects,activeId,savedAt=Date.now()){storage.setItem(STORAGE_KEY,JSON.stringify({projects,activeId,savedAt}));}
 export const courseScoped=phase=>['cursus','les','werkvorm'].includes(phase);
 export const selectedCourse=project=>(project.courses||[]).find(c=>c.id===project.activeCourseId)||null;
 export const phaseKey=(project,phase,courseId=project.activeCourseId)=>phase+(courseScoped(phase)&&courseId?':'+courseId:'');
@@ -177,7 +178,7 @@ export function updateSourceOnline(project,id,url,online){
  if(!incoming)return project;
  const previous=onlineRecord(source);
  // A failed reread must never discard already retrieved, usable content.
- const record=previous?.status==='read'&&incoming.status!=='read'?{...previous,lastAttempt:{status:incoming.status,checkedAt:incoming.checkedAt}}:incoming;
+ const record=previous?.status==='read'&&incoming.status!=='read'?{...previous,lastAttempt:{status:incoming.status,checkedAt:incoming.checkedAt,detail:incoming.detail||''}}:incoming;
  return {...project,sources:project.sources.map(s=>s.id===id?{...s,online:record,updatedAt:now()}:s),updatedAt:now()};
 }
 export function sourceSearchContext(project,phase,itemId,source){
@@ -282,7 +283,7 @@ export function assignSourceRole(project,phase,id,ref,key,enabled=true){
 }
 export function sourceUsability(entry,{afterRead=false}={}){
  if(clean(entry.content)||onlineContentAvailable(entry)||hasDiscoveredContent(entry))return 'available';
- if(!afterRead&&((needsOnlineRead(entry)&&!onlineRecord(entry))||needsSourceSearch(entry)))return 'pending';
+ if(!afterRead&&(needsOnlineRead(entry)||needsSourceSearch(entry)))return 'pending';
  return 'missing';
 }
 // The same preparation report powers the interface and the full prompt.
@@ -293,7 +294,7 @@ export function productPreparation(project,phase,id,{afterRead=false}={}){
  const inputs=inputRequirements(item).filter(key=>!(key==='Beoogd eindniveau'&&programmeDetails(project.sector,project.programme))).map(key=>{
   const v=requirementValue(project,phase,key);
   const courseField=course?{Cursusnaam:'name',Leerjaar:'year',Omvang:'load'}[key]||null:null;
-  return {key,label:requirementName(key,project.sector),value:v.value,from:v.from,courseField,available:!!clean(v.value)};
+  return {key,label:requirementName(key,project.sector),value:v.value,from:v.from,courseField,optional:optionalInformation(key),available:!!clean(v.value)};
  });
  const deps=dependencyResults(project,phase,item),autoRefs=new Set(deps.filter(d=>d.value&&d.ref).map(d=>d.ref));
  const linkedRefs=new Set(automaticSourceRefs(project,phase,id));
@@ -337,7 +338,7 @@ export function productPreparation(project,phase,id,{afterRead=false}={}){
  });
  const missingGroups=[...sources.filter(s=>s.state==='missing'),...products.filter(g=>!g.optional&&g.state==='missing')];
  const represented=new Set(missingGroups.filter(g=>!g.inferred).flatMap(g=>g.matches.map(s=>s.ref)));
- const missing=[...inputs.filter(i=>!i.available).map(i=>({type:'input',key:i.key,label:i.label})),...sources.filter(s=>s.state==='missing').map(s=>({type:'source',key:s.key,label:s.label})),...products.filter(g=>!g.optional&&g.state==='missing').map(g=>({type:'product',key:g.key,label:g.label})),...selected.filter(s=>s.usability==='missing'&&!represented.has(s.ref)).map(s=>({type:'selectedSource',key:s.ref,label:'Inhoud van '+s.title}))];
+ const missing=[...inputs.filter(i=>!i.available&&!i.optional).map(i=>({type:'input',key:i.key,label:i.label})),...sources.filter(s=>s.state==='missing').map(s=>({type:'source',key:s.key,label:s.label})),...products.filter(g=>!g.optional&&g.state==='missing').map(g=>({type:'product',key:g.key,label:g.label})),...selected.filter(s=>s.usability==='missing'&&!represented.has(s.ref)).map(s=>({type:'selectedSource',key:s.ref,label:'Inhoud van '+s.title}))];
  const pending=[...sources,...products].filter(g=>g.state==='pending');
  return {inputs,products,sources,available,selected,missing,pending,existingSources:ownSources};
 }

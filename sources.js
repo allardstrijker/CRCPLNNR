@@ -71,8 +71,8 @@ export function discoveryRecord(source){
 export function hasDiscoveredContent(source){return discoveryRecord(source)?.documents.some(d=>d.status==='read'&&d.notes.trim())===true;}
 export function onlineContentAvailable(source){const r=onlineRecord(source);return r?.status==='read'&&!/^GEEN_RELEVANTE_INHOUD\s*[.!]?$/i.test(r.notes.trim());}
 export function needsSourceSearch(source){
- return source.kind!=='Product'&&source.autoRead!==false&&Boolean(source.title?.trim())&&!source.content?.trim()&&!onlineContentAvailable(source)&&!discoveryRecord(source)&&(!onlineEligible(source.url)||Boolean(onlineRecord(source)));
+ return source.kind!=='Product'&&source.autoRead!==false&&Boolean(source.title?.trim())&&!source.content?.trim()&&!onlineContentAvailable(source)&&!hasDiscoveredContent(source)&&(!onlineEligible(source.url)||Boolean(onlineRecord(source)));
 }
 export function needsSourceRetrieval(source){
- return source.autoRead!==false&&!hasDiscoveredContent(source)&&((needsOnlineRead(source)&&!onlineRecord(source))||needsSourceSearch(source));
+ return source.autoRead!==false&&(needsOnlineRead(source)||(!hasDiscoveredContent(source)&&needsSourceSearch(source)));
 }
