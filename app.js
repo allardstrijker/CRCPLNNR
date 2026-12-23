@@ -1,11 +1,11 @@
-import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=15';
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=15';
-import {markdownToHtml,normalizeMarkdown} from './markdown.js?v=15';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=15';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,MODELS} from './gemini.js?v=15';
-import {productGuidance} from './guidance.js?v=15';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=15';
-import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource} from './model.js?v=15';
+import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=16';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsOnlineRead,sourceTitleFromUrl} from './sources.js?v=16';
+import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=16';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=16';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MODELS} from './gemini.js?v=16';
+import {productGuidance} from './guidance.js?v=16';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=16';
+import {readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=16';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -34,7 +34,7 @@ const header=(title,desc)=>el('div',{class:'heading'},h(1,title),p(desc));
 function notify(message){clearTimeout(timer);const n=$('announcement');n.textContent=message;n.hidden=false;timer=setTimeout(()=>n.hidden=true,5500);}
 function store(show=false){
  try{persist(storage,projects,active?.id||null);if(show)notify('Project opgeslagen op dit apparaat.');return true;}
- catch{notify('Opslaan in de browser is niet gelukt. Download je project als JSON.');return false;}
+ catch{notify('Opslaan in de browser is niet gelukt. Download je projectbestand.');return false;}
 }
 function refreshProducts(project){
  let q=refreshPhaseProducts(migrateCourseScopes(migrateProductInputs(project)));
@@ -42,6 +42,7 @@ function refreshProducts(project){
  return q;
 }
 function replaceProject(project,show=false){active=project;projects=projects.map(x=>x.id===project.id?project:x);return store(show);}
+function updateStoredProject(project){if(active?.id===project.id)return replaceProject(project);projects=projects.map(x=>x.id===project.id?project:x);return store();}
 const projectNeedsDetails=project=>needsDetails(project)||(requiresProgramme(project.sector)&&!programmeDetails(project.sector,project.programme));
 const projectDraft=project=>({sector:project.sector,name:project.name,year:project.year,programmeType:project.programme?.type||'',programmeCredits:project.programme?.type==='master'?project.programme.credits:60});
 function openProject(project){sourceDraft=null;legacyDraft=null;courseDraft=null;active=project;phase=project.activePhase||'start';if(projectNeedsDetails(project)){draft=projectDraft(project);screen='edit';}else{screen='workspace';replaceProject(refreshProducts(active));}render(true);}
@@ -53,10 +54,11 @@ function download(content,name,type){
 function projectExport(){
  const registration=registerExport(active,'project',exportContent(active));
  replaceProject(registration.project);
- return {name:filename(active,'Project','json',registration.info),data:JSON.stringify(active,null,2)};
+ return {name:filename(active,'Projectbestand','json',registration.info),data:JSON.stringify(active,null,2)};
 }
-function downloadProject(){const {name,data}=projectExport();download(data,name,'application/json');notify('Project geëxporteerd als JSON.');}
+function downloadProject(){const {name,data}=projectExport();download(data,name,'application/json');notify('Projectbestand gedownload.');}
 function downloadMarkdown(title,markdown,key='document:'+title.toLowerCase()){
+ markdown=markdownToProse(markdown);
  const registration=registerExport(active,key,markdown);
  replaceProject(registration.project);
  download(markdown,filename(active,title,'md',registration.info),'text/markdown;charset=utf-8');
@@ -68,13 +70,13 @@ async function shareProject(){
  if(navigator.canShare?.({files:[file]})&&navigator.share){
   try{await navigator.share({files:[file],title:projectTitle(active)});notify('Deelmenu geopend.');return;}catch(e){if(e.name==='AbortError')return;}
  }
- download(data,name,'application/json');notify('JSON gedownload. Deel het bestand via e-mail of je eigen cloudopslag.');
+ download(data,name,'application/json');notify('Projectbestand gedownload. Deel het via e-mail of je eigen cloudopslag.');
 }
 function importPicker(){$('import-file').click();}
 $('import-file').addEventListener('change',async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
-  if(file.size>20*1024*1024)throw Error('Kies een JSON bestand kleiner dan 20 MB.');
+  if(file.size>20*1024*1024)throw Error('Kies een projectbestand kleiner dan 20 MB.');
   let project=validateProject(JSON.parse(await file.text()));
   const same=projects.find(x=>x.id===project.id);
   if(same&&JSON.stringify(same)===JSON.stringify(project)){openProject(same);notify('Dit project stond al op dit apparaat.');return;}
@@ -84,16 +86,16 @@ $('import-file').addEventListener('change',async e=>{
 });
 function storagePanel(inProject=false){
  return el('aside',{class:'storage'},h(2,'Opslaan en delen'),
- p('Projecten worden als JSON bewaard in deze browser op dit apparaat. Er is geen synchronisatie met GitHub of andere apparaten.'),
- p('Download je project als JSON voor een reservekopie, of deel dit bestand. Open het JSON bestand op een ander apparaat om verder te werken. Producten zijn afzonderlijk beschikbaar als Markdown.'),
- inProject?actions(btn('Download JSON',downloadProject,'secondary'),btn('Deel project',shareProject,'secondary')):actions(btn('Importeer JSON',importPicker,'secondary')));
+ p('Projecten worden bewaard in deze browser op dit apparaat. Er is geen synchronisatie met GitHub of andere apparaten.'),
+ p('Download het projectbestand voor een reservekopie, of deel dit bestand. Open het projectbestand op een ander apparaat om verder te werken. Producten zijn afzonderlijk beschikbaar als Markdown.'),
+ inProject?actions(btn('Download projectbestand',downloadProject,'secondary'),btn('Deel project',shareProject,'secondary')):actions(btn('Importeer projectbestand',importPicker,'secondary')));
 }
 function home(){
  const root=el('div',{class:'start'},header('Projecten','Start een curriculumproject of werk verder aan een bestaand project.'));
  if(library.warnings.length)root.append(el('div',{class:'notice'},library.warnings.join(' ')));
  root.append(el('div',{class:'start-grid'},
   el('button',{class:'choice-card primary-choice',type:'button',onclick:()=>{draft={sector:'',name:'',year:String(new Date().getFullYear()),programmeType:'',programmeCredits:60};screen='new';render(true);}},h(2,'Nieuw project'),p('Kies een sector, een opleiding of vakgebied en een jaar.'),el('span',{class:'action'},'Start project')),
-  el('button',{class:'choice-card',type:'button',onclick:()=>{screen='list';render(true);}},h(2,'Verder met project'),p(projects.length?'Open een lokaal opgeslagen project of importeer een JSON bestand.':'Open een eerder geëxporteerd JSON bestand.'),el('span',{class:'action'},'Open project'))));
+  el('button',{class:'choice-card',type:'button',onclick:()=>{screen='list';render(true);}},h(2,'Verder met project'),p(projects.length?'Open een lokaal opgeslagen project of importeer een projectbestand.':'Open een eerder opgeslagen projectbestand.'),el('span',{class:'action'},'Open project'))));
  if(projects.length){const latest=[...projects].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];root.append(card(h(2,'Laatst bewerkt'),el('div',{class:'project-list'},projectRow(latest))));}
  root.append(storagePanel());return root;
 }
@@ -148,8 +150,8 @@ function detailForm(){
 }
 function setPhase(id){phase=id;sourceDraft=null;legacyDraft=null;courseDraft=null;replaceProject({...active,activePhase:id});render(true);}
 function nextPhase(id){
- const dialog=el('dialog',{class:'gemini-dialog','aria-labelledby':'next-save-title'},h(2,'Project opslaan?'),p('Wil je vóór de volgende fase een JSON bestand opslaan? Je gegevens worden ook automatisch bewaard in deze browser.'),sourceDraft||legacyDraft||courseDraft?p('Je hebt nog een niet opgeslagen bewerking. Kies Annuleren om deze eerst op te slaan.','notice'):null,actions(
-  btn('Download JSON en verder',()=>{dialog.close();downloadProject();setPhase(id);}),
+ const dialog=el('dialog',{class:'gemini-dialog','aria-labelledby':'next-save-title'},h(2,'Project opslaan?'),p('Wil je vóór de volgende fase het projectbestand opslaan? Je gegevens worden ook automatisch bewaard in deze browser.'),sourceDraft||legacyDraft||courseDraft?p('Je hebt nog een niet opgeslagen bewerking. Kies Annuleren om deze eerst op te slaan.','notice'):null,actions(
+  btn('Download projectbestand en verder',()=>{dialog.close();downloadProject();setPhase(id);}),
   btn('Verder zonder download',()=>{dialog.close();setPhase(id);},'secondary'),
   btn('Annuleren',()=>dialog.close(),'secondary')));
  dialog.querySelector('h2').id='next-save-title';
@@ -190,14 +192,14 @@ function sourceLink(url){
 }
 function statusBlock(entry){
  const entryStatus=sourceStatus(entry),record=onlineRecord(entry);
- return el('div',{class:'source-status'},p(entryStatus,'source-state '+(record?.status==='read'||entry.kind==='Product'?'source-ok':entry.url?'source-pending':'')),record?.checkedAt?p('Laatste poging: '+new Date(record.checkedAt).toLocaleString('nl-NL'),'helper'):null);
+ return el('div',{class:'source-status'},p(entryStatus,'source-state '+(record?.status==='read'||entry.kind==='Product'?'source-ok':entry.url?'source-pending':'')),record?.checkedAt?p('Opgehaald of gecontroleerd: '+new Date(record.checkedAt).toLocaleString('nl-NL'),'helper'):null,record?.lastAttempt?p('Laatste poging: '+new Date(record.lastAttempt.checkedAt).toLocaleString('nl-NL')+'; eerdere inhoud blijft bewaard.','helper'):null,record?.retrievedUrl&&record.retrievedUrl!==safeSourceUrl(entry.url)?el('p',{},'Opgehaald via ',sourceLink(record.retrievedUrl)):null);
 }
 function sourceCard(entry,buttons){
- return el('details',{class:'source-card compact-source'},el('summary',{},entry.title),el('div',{class:'source-detail'},
+ return el('details',{class:'source-card compact-source','data-source-ref':entry.ref},el('summary',{},entry.title),el('div',{class:'source-detail'},
   entry.url?el('p',{},sourceLink(entry.url)||entry.url):null,statusBlock(entry),
   entry.note?p(entry.note,'helper'):null,
   entry.content?el('details',{class:'source-preview'},el('summary',{},'Aangeleverde inhoud'),formattedResult(entry.content)):null,
-  entry.online?.status==='read'?el('details',{class:'source-preview'},el('summary',{},'Online bronnotities'),formattedResult(entry.online.notes)):null,
+  entry.online?.status==='read'?el('details',{class:'source-preview','data-online-preview':''},el('summary',{},entry.online.method==='direct'?'Opgehaalde brontekst':'Online bronnotities'),formattedResult(entry.online.notes)):null,
   actions(buttons)));
 }
 function openSourceDraft(item,source=null,role=null,ownAnswer=false,resume=null){
@@ -219,36 +221,80 @@ function sourceForm(item){
  const auto=el('input',{type:'checkbox',id:'source-auto',checked:d.autoRead!==false,onchange:e=>d.autoRead=e.target.checked});
  const submit=el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Toevoegen');
  let reading=false;
- const readButton=btn('Nu online inlezen',async()=>{
+ function saveDraft(select=true){
+  const saved=saveSourceForProduct(active,phase,item.id,d,{select});
+  d.id=saved.source.id;d.online=saved.source.online;
+  replaceProject(refreshProducts(saved.project));
+  return saved.source;
+ }
+ function revealSource(id){
+  const card=[...document.querySelectorAll('[data-source-ref]')].find(e=>e.dataset.sourceRef==='source:'+id);
+  if(card){card.open=true;const preview=card.querySelector('[data-online-preview]')||card.querySelector('.source-preview');if(preview)preview.open=true;card.scrollIntoView({block:'nearest'});}
+ }
+ const readButton=btn('Nu online inlezen en opslaan',async()=>{
   if(!gemini.key){geminiSettings();return;}
   const requested=safeSourceUrl(d.url);if(!onlineEligible(requested)||reading)return;
+  if(!d.title.trim()){d.title=sourceTitleFromUrl(requested);title.control.value=d.title;}
+  let source;
+  try{source=saveDraft(true);}catch(err){notify(err.message);return;}
+  const projectId=active.id,id=source.id;
   reading=true;refreshStatus();
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),150000);
+  let result,readError='';
+  try{result=await readOnlineSource({key:gemini.key,model:gemini.model,url:requested,signal:controller.signal});}
+  catch(err){result={url:requested,status:'failed',notes:'',checkedAt:now()};readError=err.name==='AbortError'?'Tijdslimiet bereikt bij online inlezen.':err.message;}
+  finally{clearTimeout(timeout);reading=false;}
+  const current=projects.find(p=>p.id===projectId);
+  let stored=false,record=null;
+  if(current){
+   const updated=updateSourceOnline(current,id,requested,result);
+   if(updated!==current){stored=updateStoredProject(refreshProducts(updated));record=updated.sources.find(s=>s.id===id)?.online;}
+  }
+  if(sourceDraft===d&&active?.id===projectId){
+   d.online=record;
+   if(record?.status==='read'&&result.status==='read'){
+    sourceDraft=null;render();revealSource(id);
+    notify(stored?'Broninhoud opgeslagen in het projectbestand.':'Broninhoud beschikbaar. Download het projectbestand om deze te bewaren.');
+    if(d.resume)generationPreparation(item,d.resume.followup);
+   }else{render();notify(record?.status==='read'?'Nieuwe leespoging mislukt; eerder opgeslagen inhoud is behouden.':(readError?readError+' ':'Online inlezen niet gelukt. ')+'Voeg het document als bestand toe of plak de relevante tekst.');}
+  }
+ },'secondary');
+ const fileInput=el('input',{type:'file',id:'source-file',accept:'.pdf,.txt,.md,.markdown,.csv,.html,.htm,.xml,application/pdf,text/plain',onchange:()=>refreshStatus()});
+ const fileButton=btn('Bestand inlezen en opslaan',async()=>{
+  const file=fileInput.files?.[0];if(!file||reading)return;
+  if(/\.pdf$/i.test(file.name)&&!gemini.key){geminiSettings();return;}
+  if(file.size>10*1024*1024){notify('Kies een bronbestand van maximaal 10 MB.');return;}
+  if(!d.title.trim()){d.title=file.name;title.control.value=d.title;}
+  let source;try{source=saveDraft(true);}catch(err){notify(err.message);return;}
+  const projectId=active.id,id=source.id,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),150000);
+  reading=true;refreshStatus();
   try{
-   const result=await readOnlineSource({key:gemini.key,model:gemini.model,url:requested,signal:controller.signal});
-   if(safeSourceUrl(d.url)===requested)d.online=result;
-  }catch(err){
-   if(safeSourceUrl(d.url)===requested)d.online={url:requested,status:'failed',notes:'',checkedAt:now()};
-   notify(err.name==='AbortError'?'Tijdslimiet bereikt bij online inlezen.':err.message);
-  }finally{clearTimeout(timeout);reading=false;refreshStatus();}
+   const result=await readDocumentFile({key:gemini.key,model:gemini.model,bytes:await file.arrayBuffer(),mimeType:file.type,name:file.name,signal:controller.signal});
+   const current=projects.find(p=>p.id===projectId),existing=current?.sources.find(s=>s.id===id);
+   if(!existing)return;
+   // Preserve the supplied text; append the file content instead of overwriting.
+   const annotation='Ingelezen bestand: '+file.name+'. '+(result.method==='direct'?'Uitgelezen brontekst.':'Afgeleide bronnotities uit de pdf; controleer de bronpassages.')+(result.truncated?' De tekst is begrensd.':'');
+   const next=saveSource(current,existing.phase,{...existing,note:existing.note?.includes(annotation)?existing.note:[existing.note,annotation].filter(Boolean).join('\n'),content:existing.content?.includes(result.notes)?existing.content:[existing.content,result.notes].filter(Boolean).join('\n\n')},id);
+   const stored=updateStoredProject(refreshProducts(next));
+   if(sourceDraft===d&&active?.id===projectId){sourceDraft=null;render();revealSource(id);notify(stored?'Bestandsinhoud opgeslagen in het projectbestand.':'Inhoud beschikbaar. Download het projectbestand om deze te bewaren.');if(d.resume)generationPreparation(item,d.resume.followup);}
+  }catch(err){if(sourceDraft===d)notify(err.name==='AbortError'?'Tijdslimiet bereikt bij inlezen.':err.message);}
+  finally{clearTimeout(timeout);reading=false;if(sourceDraft===d)refreshStatus();}
  },'secondary');
  function refreshStatus(){
   const link=sourceLink(d.url),valid=onlineEligible(d.url);
-  status.replaceChildren(...[link?el('p',{},link):null,reading?p('URL wordt ingelezen…','helper'):statusBlock(d)].filter(Boolean));
-  onlineOptions.hidden=!d.url.trim();auto.disabled=!valid||reading;readButton.disabled=!valid||reading;submit.disabled=reading;
+  status.replaceChildren(...[link?el('p',{},link):null,reading?p('Bron wordt ingelezen…','helper'):statusBlock(d)].filter(Boolean));
+  const saved=onlineRecord(d);if(!reading&&saved?.status==='read')status.append(el('details',{class:'source-preview'},el('summary',{},saved.method==='direct'?'Opgeslagen brontekst':'Opgeslagen bronnotities'),formattedResult(saved.notes)));
+  onlineOptions.hidden=!d.url.trim();auto.disabled=!valid||reading;readButton.disabled=!valid||reading;submit.disabled=reading;fileInput.disabled=reading;fileButton.disabled=reading||!fileInput.files?.length;for(const f of [title,url,note,content])f.control.disabled=reading;
  }
- onlineOptions.append(el('label',{class:'source-auto'},auto,'Automatisch inlezen bij genereren'),p('Openbare webpagina’s en pdf’s kunnen via de AI dienst worden opgehaald. Bestanden achter een login, betaalmuur en sommige bestandsformaten zijn niet toegankelijk. Plak dan de relevante tekst. De URL en broninhoud kunnen naar de AI dienst worden verzonden; gebruik geen vertrouwelijke links. Inlezen kan kosten met zich meebrengen.','helper'),readButton);
+ onlineOptions.append(el('label',{class:'source-auto'},auto,'Automatisch inlezen bij genereren'),p('Openbare webpagina’s en pdf’s worden ingelezen en de opgehaalde inhoud of bronnotities worden meteen opgeslagen. Niet iedere website staat toegang toe. Voeg bij een mislukte poging het bestand zelf toe of plak tekst. De URL en broninhoud kunnen naar de AI dienst worden verzonden; gebruik geen vertrouwelijke links. Inlezen kan kosten met zich meebrengen.','helper'),readButton);
  refreshStatus();
  return el('form',{id:'source-form',class:'source-form',onsubmit:e=>{
   e.preventDefault();if(reading)return;
   try{
-   let next=saveSource(active,d.phase,d,d.id);
-   const id=d.id||next.sources.at(-1).id,ref='source:'+id;
-   if(!editing||d.roles.length)next=chooseProductSource(next,phase,item.id,ref,true);
-   for(const key of d.roles)next=assignSourceRole(next,phase,item.id,ref,key,true);
-   sourceDraft=null;replaceProject(refreshProducts(next),true);render();notify('Bron opgeslagen voor '+productName(item,active.sector)+'.');if(d.resume)generationPreparation(item,d.resume.followup);
+   const saved=saveSourceForProduct(active,phase,item.id,d,{select:!editing||Boolean(d.roles.length)});
+   sourceDraft=null;replaceProject(refreshProducts(saved.project),true);render();notify('Bron opgeslagen voor '+productName(item,active.sector)+'.');if(d.resume)generationPreparation(item,d.resume.followup);
   }catch(err){notify(err.message);}
- }},h(3,d.ownAnswer?'Beantwoord de vraag':editing?'Bron bewerken':'Bron toevoegen'),d.ownAnswer?p(sourceQuestion(d.role),'helper'):null,title.box,d.ownAnswer?null:url.box,d.ownAnswer?null:status,d.ownAnswer?null:onlineOptions,note.box,content.box,actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
+ }},h(3,d.ownAnswer?'Beantwoord de vraag':editing?'Bron bewerken':'Bron toevoegen'),d.ownAnswer?p(sourceQuestion(d.role),'helper'):null,title.box,d.ownAnswer?null:url.box,d.ownAnswer?null:status,d.ownAnswer?null:onlineOptions,d.ownAnswer?null:el('div',{class:'source-online-options'},el('label',{for:'source-file'},'Bronbestand (optioneel)'),fileInput,p('Kies een pdf of tekstbestand als online inlezen niet lukt. Voor een pdf worden de bestandsgegevens naar de AI dienst verzonden. Tekstbestanden worden lokaal gelezen.','helper'),fileButton),note.box,content.box,actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
 
 }
 function editProductSource(product,item){
@@ -383,7 +429,7 @@ function inputQuestion(key,label){
 }
 function sourceQuestion(key){
  const label=requirementName(key,active.sector);
- return {'Relevante bronnen':'Welke bronnen wil je gebruiken?','Organisatiedoel':'Wat is de opdracht of het bestaansdoel van de organisatie?','Toekomstbeeld':'Welk beeld van leren en onderwijs wil je bereiken?','Officiële doeltekst en bron':'Welke officiële doeltekst en oorspronkelijke bron zijn van toepassing?','Relevante landelijke bronnen':'Welke landelijke documenten of kaders zijn van toepassing?','Instellingsdocumenten':'Welke instellingsdocumenten zijn van toepassing?','Beleidsdocumenten':'Welke beleidsdocumenten wil je gebruiken?'}[key]||'Welke bron of informatie wil je gebruiken voor '+label.toLowerCase()+'?';
+ return {'Officieel landelijk profiel':'Welke officiële publicatie bevat het toepasselijke landelijke opleidingsprofiel of kader?','Relevante bronnen':'Welke bronnen wil je gebruiken?','Organisatiedoel':'Wat is de opdracht of het bestaansdoel van de organisatie?','Toekomstbeeld':'Welk beeld van leren en onderwijs wil je bereiken?','Officiële doeltekst en bron':'Welke officiële doeltekst en oorspronkelijke bron zijn van toepassing?','Relevante landelijke bronnen':'Welke landelijke documenten of kaders zijn van toepassing?','Instellingsdocumenten':'Welke instellingsdocumenten zijn van toepassing?','Beleidsdocumenten':'Welke beleidsdocumenten wil je gebruiken?'}[key]||'Welke bron of informatie wil je gebruiken voor '+label.toLowerCase()+'?';
 }
 function requirementField(key,id,onChange=null,question=false){
  const value=requirementValue(active,phase,key),label=requirementName(key,active.sector);
@@ -516,7 +562,7 @@ function formattedResult(markdown,id){
  updateFormatted(view,markdown);return view;
 }
 function updateFormatted(view,markdown){
- if(String(markdown||'').trim())view.innerHTML=markdownToHtml(markdown);
+ if(String(markdown||'').trim())view.innerHTML=markdownToHtml(markdownToProse(markdown));
  else view.replaceChildren(p('Nog geen resultaat.','helper'));
 }
 function syncPromptPreviews(){
@@ -597,7 +643,7 @@ async function generateProduct(item,followup='',{afterRead=false,accepted=[]}={}
     const id=source.ref.slice(7);
     generationProject=updateSourceOnline(generationProject,id,url,online);
     const current=projects.find(p=>p.id===projectId);
-    if(current){const updated=refreshProducts(updateSourceOnline(current,id,url,online));if(active?.id===projectId)replaceProject(updated);else{projects=projects.map(p=>p.id===projectId?updated:p);store();}}
+    if(current)updateStoredProject(refreshProducts(updateSourceOnline(current,id,url,online)));
    }
    const built=buildProductPrompt(generationProject,phaseId,item.id,{afterRead:true,...(followup?{followup,currentResult:prior}:{})});
    snapshot={...built,full:SYSTEM_INSTRUCTION+'\n\n'+built.prompt};
@@ -666,7 +712,7 @@ function draftResultPanel(item,scope){
  const existing=getPhaseProduct(active,phase,item.id)?.result||'';
  const view=formattedResult(generated.text,'generated-view-'+item.id);
  return el('section',{class:'generated-product'},h(3,'Gegenereerd '+name),view,
-  editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=normalizeMarkdown(value),scope+':draftedit:'+item.id),
+  editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=markdownToProse(value),scope+':draftedit:'+item.id),
   warningBox('Waarschuwingen '+name,[...generated.warnings,...(generated.partial?['De uitvoerlimiet is bereikt. Controleer of het product volledig is.']:[])]),
   actions(
    el('button',{class:'btn',type:'button',disabled:!!job,onclick:()=>{
@@ -806,7 +852,7 @@ function phaseNavigation(index,position){
 }
 function workspace(){
  const i=phases.findIndex(x=>x.id===phase);
- const content=el('div',{},el('div',{class:'project-header'},el('div',{},h(1,active.name),p([sectors[active.sector].name,active.year,active.programme?programmeSummary(active.programme):null].filter(Boolean).join(' · '),'meta')),phase!=='start'?actions(btn('Projectgegevens',editDetails,'secondary'),btn('Download JSON',downloadProject,'secondary')):null),mobileNav(),el('div',{class:'phase-heading'},h(2,phaseName(phase,active.sector)),p(phases[i].description)),phaseNavigation(i,'above'),phase==='start'?startContent():futureContent(),phaseNavigation(i,'below'));
+ const content=el('div',{},el('div',{class:'project-header'},el('div',{},h(1,active.name),p([sectors[active.sector].name,active.year,active.programme?programmeSummary(active.programme):null].filter(Boolean).join(' · '),'meta')),phase!=='start'?actions(btn('Projectgegevens',editDetails,'secondary'),btn('Download projectbestand',downloadProject,'secondary')):null),mobileNav(),el('div',{class:'phase-heading'},h(2,phaseName(phase,active.sector)),p(phases[i].description)),phaseNavigation(i,'above'),phase==='start'?startContent():futureContent(),phaseNavigation(i,'below'));
  return el('div',{class:'workspace'},nav(),content);
 }
 function render(scroll=false){

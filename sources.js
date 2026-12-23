@@ -17,17 +17,40 @@ export function sourceStatus(source){
  if(!source.url)return content+(typeof source.content==='string'&&source.content.trim()?'':' · alleen titel');
  if(!onlineEligible(source.url))return 'URL niet geschikt voor automatisch inlezen · '+content;
  const r=onlineRecord(source);
- const status={read:'Online opgehaald · bronnotities beschikbaar',failed:'Online niet opgehaald',unconfirmed:'Online inlezen niet bevestigd',paywall:'Online niet opgehaald · betaalmuur',unsafe:'Online niet opgehaald · geblokkeerde URL'}[r?.status]||'Online nog niet ingelezen';
- return status+' · '+content;
+ const status={read:r?.method==='direct'?'Online opgehaald · brontekst beschikbaar':'Online opgehaald · bronnotities beschikbaar',failed:'Online niet opgehaald',unconfirmed:'Online inlezen niet bevestigd',paywall:'Online niet opgehaald · betaalmuur',unsafe:'Online niet opgehaald · geblokkeerde URL'}[r?.status]||'Online nog niet ingelezen';
+ return status+(r?.status==='read'&&!source.content?.trim()?'':' · '+content)+(r?.truncated?' · tekst begrensd':'')+(r?.lastAttempt?' · laatste nieuwe poging niet gelukt; opgeslagen inhoud behouden':'');
 }
-export function needsOnlineRead(source){return onlineEligible(source.url)&&source.autoRead!==false&&onlineRecord(source)?.status!=='read';}
+export function needsOnlineRead(source){return onlineEligible(source.url)&&source.autoRead!==false&&!['read','paywall','unsafe'].includes(onlineRecord(source)?.status);}
 export function retrievalResult(url,candidate){
  const normalized=safeSourceUrl(url);
  const meta=candidate?.urlContextMetadata?.urlMetadata||candidate?.url_context_metadata?.url_metadata||[];
  const entry=Array.isArray(meta)?meta.find(m=>safeSourceUrl(m.retrievedUrl||m.retrieved_url)===normalized):null;
  const status=entry?.urlRetrievalStatus||entry?.url_retrieval_status||'';
  const notes=candidate?.content?.parts?.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('\n').trim()||'';
- if(status==='URL_RETRIEVAL_STATUS_SUCCESS'&&notes&&candidate.finishReason==='STOP')return {url:normalized,status:'read',notes:notes.slice(0,32000),checkedAt:new Date().toISOString()};
+ if(status==='URL_RETRIEVAL_STATUS_SUCCESS'&&notes&&candidate.finishReason==='STOP')return {url:normalized,status:'read',method:'url-context',notes:notes.slice(0,100000),truncated:notes.length>100000,checkedAt:new Date().toISOString()};
  const mapped={URL_RETRIEVAL_STATUS_ERROR:'failed',URL_RETRIEVAL_STATUS_PAYWALL:'paywall',URL_RETRIEVAL_STATUS_UNSAFE:'unsafe'}[status]||'unconfirmed';
  return {url:normalized,status:mapped,notes:'',checkedAt:new Date().toISOString()};
+}
+
+// Current Interactions API includes the actual retrieval result separately
+// from generated notes. Require a completed request and the matching URL.
+export function interactionRetrievalResult(url,interaction){
+ const normalized=safeSourceUrl(url),steps=Array.isArray(interaction?.steps)?interaction.steps:[];
+ const calls=steps.filter(s=>s.type==='url_context_call'&&s.arguments?.urls?.some(u=>safeSourceUrl(u)===normalized));
+ let match=null;
+ for(const step of steps.filter(s=>s.type==='url_context_result')){
+  const result=Array.isArray(step.result)?step.result:[];
+  match=result.find(r=>safeSourceUrl(r.url||r.retrieved_url)===normalized);
+  // Accept an explicit redirect only when it is tied to a single URL call.
+  if(!match&&result.length===1&&calls.some(c=>c.id===step.call_id&&c.arguments.urls.length===1)&&onlineEligible(result[0].url||result[0].retrieved_url))match=result[0];
+  if(match)break;
+ }
+ const status=match?.status;
+ const notes=steps.filter(s=>s.type==='model_output').flatMap(s=>s.content||[]).filter(c=>c.type==='text'&&typeof c.text==='string').map(c=>c.text).join('\n\n').trim();
+ if(interaction?.status==='completed'&&status==='success'&&notes)return {url:normalized,retrievedUrl:safeSourceUrl(match.url||match.retrieved_url),status:'read',method:'url-context',notes:notes.slice(0,100000),truncated:notes.length>100000,checkedAt:new Date().toISOString()};
+ return {url:normalized,status:{error:'failed',paywall:'paywall',unsafe:'unsafe'}[status]||'unconfirmed',notes:'',checkedAt:new Date().toISOString()};
+}
+export function sourceTitleFromUrl(url){
+ try{const u=new URL(url),name=decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1)||'').replace(/\.[a-z0-9]{1,6}$/i,'').replace(/[-_]+/g,' ').trim();return name||u.hostname;}
+ catch{return 'Online bron';}
 }

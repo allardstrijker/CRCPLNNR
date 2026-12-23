@@ -116,3 +116,17 @@ test('saved generated products including automatic dependencies appear in availa
   assert.ok(prep.selected.some(s=>s.catalogId===id&&s.automatic));
  }
 });
+
+test('landelijk opleidingsprofiel is a distinct source-based product and automatically reusable',()=>{
+ let p=make();
+ const need=productPreparation(p,'landelijk','landelijk-opleidingsprofiel');
+ assert.ok(need.missing.some(x=>x.key==='Officieel landelijk profiel'));
+ p=savePhaseProduct(p,'landelijk','landelijk-opleidingsprofiel','Landelijk profiel met oorspronkelijke doelcodes.');
+ const goals=productPreparation(p,'landelijk','landelijke-doelen'),profile=productPreparation(p,'opleiding','profiel');
+ for(const prep of [goals,profile]){
+  assert.ok(prep.available.some(s=>s.catalogId==='landelijk-opleidingsprofiel'));
+  assert.ok(prep.selected.some(s=>s.catalogId==='landelijk-opleidingsprofiel'&&s.automatic));
+ }
+ assert.match(buildProductPrompt(p,'opleiding','profiel').prompt,/Landelijk profiel met oorspronkelijke doelcodes/);
+ assert.equal(canonicalProduct(p,'profiel'),null);
+});

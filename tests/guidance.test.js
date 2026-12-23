@@ -4,8 +4,8 @@ import {catalog,sectors} from '../catalog.js';
 import {productGuidance,guidanceProductIds} from '../guidance.js';
 
 const ids=['project-details','sources',...Object.values(catalog).flat().map(x=>x.id)];
-test('every one of the 56 product and start guidance records covers all five sectors',()=>{
- assert.equal(ids.length,56);
+test('every one of the 57 product and start guidance records covers all five sectors',()=>{
+ assert.equal(ids.length,57);
  assert.deepEqual(new Set(guidanceProductIds),new Set(ids));
  for(const id of ids){
   const exampleSet=new Set();
@@ -39,7 +39,7 @@ test('sector names, source terms, and audiences reflect educational context',()=
 });
 
 test('definitions and glossary are independent of illustrative courses, topics and situations',()=>{
- const illustrative=/Facility Management|Mbo Verpleegkunde|Psychologie|Geschiedenis|Rekenen en wiskunde|breuken|propedeuse|havo 3|patiëntoverdracht|verduurzamingsadvies|gebouwcasus|onderzoeksinterpretatie|\b[56] EC\b|\bvoorbeeld(?:en)?\b|\bbijvoorbeeld\b|\bzoals\b/i;
+ const illustrative=/Facility Management|Mbo Verpleegkunde|Psychologie|Geschiedenis|Rekenen en wiskunde|breuken|propedeuse|havo 3|patiëntoverdracht|verduurzamingsadvies|gebouwcasus|onderzoeksinterpretatie|\b[57] EC\b|\bvoorbeeld(?:en)?\b|\bbijvoorbeeld\b|\bzoals\b/i;
  for(const id of ids)for(const sector of Object.keys(sectors)){
   const guidance=productGuidance(id,sector);
   for(const definition of [guidance.definition,...guidance.terms.map(term=>term.definition)])assert.doesNotMatch(definition,illustrative,id+' '+sector+' '+definition);

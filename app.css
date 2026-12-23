@@ -306,3 +306,5 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 @media (max-width:480px){.programme-summary .data-list{grid-template-columns:1fr}}
 
 .product-shell-header{display:flex;align-items:flex-start;gap:8px;padding:4px 12px}.product-shell-header>.row-help{flex:1;min-width:0}.product-shell-header>.product-open{margin-top:5px;flex-shrink:0;min-width:65px}.product-shell>.section-body:not([hidden]){border-top:1px solid var(--line)}.product-shell .row-help>.product-help-body{margin:0 0 8px}.product-shell .row-help>summary{font-size:1rem}
+
+.source-online-options input[type=file]{display:block;width:100%;max-width:100%;min-width:0;margin:8px 0;font:inherit}.source-online-options input[type=file]::file-selector-button{padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font:inherit;margin-right:8px;cursor:pointer}

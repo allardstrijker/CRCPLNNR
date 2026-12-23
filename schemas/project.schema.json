@@ -238,6 +238,35 @@
               "checkedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "method": {
+                "enum": [
+                  "url-context",
+                  "direct",
+                  "document"
+                ]
+              },
+              "retrievedUrl": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "lastAttempt": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "checkedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "status",
+                  "checkedAt"
+                ]
               }
             },
             "required": [

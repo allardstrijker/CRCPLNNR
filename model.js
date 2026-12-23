@@ -1,7 +1,7 @@
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=15';
-import {normalizeMarkdown} from './markdown.js?v=15';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=15';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=15';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=16';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=16';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=16';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=16';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -19,9 +19,9 @@ export function createProject(sector,name,year,programme=null){
 export function updateDetails(project,sector,name,year,programme=sector===project.sector?project.programme:null){return {...project,...validateDetails(sector,name,year),programme:programmeDetails(sector,programme),updatedAt:now()}}
 export function projectTitle(project){return project.name||'Naamloos project'}
 export function validateProject(raw){
- if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Dit JSON bestand bevat geen geldig CRCPLNNR project.');
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Dit projectbestand bevat geen geldig CRCPLNNR project.');
  if(raw.schemaVersion===1) return migrateLegacy(raw);
- if(raw.schemaVersion!==2||typeof raw.id!=='string'||!raw.id||!Array.isArray(raw.products))throw Error('Dit JSON formaat wordt niet ondersteund.');
+ if(raw.schemaVersion!==2||typeof raw.id!=='string'||!raw.id||!Array.isArray(raw.products))throw Error('Dit projectbestandsformaat wordt niet ondersteund.');
  // Incomplete migrated projects may be completed on opening.
  if(!raw.legacy)validateDetails(raw.sector,raw.name,raw.year);
  else if(!clean(raw.name))throw Error('Projectnaam ontbreekt.');
@@ -93,7 +93,7 @@ export function yearPlanMarkdown(project,kind='year'){
  const title=kind==='assessment'?'Cursusoverzicht toetsprogramma':kind==='programme'?'Cursusoverzicht opleidingsprogramma':'Jaarplanning';
  const filtered=kind==='assessment'?cols.filter(([,k])=>k!=='load'):kind==='programme'?cols.filter(([,k])=>k!=='assessment'):cols;
  const rows=courseOverview(project).map(c=>filtered.map(([,key])=>escapeCell(c[key])).join(' | '));
- return '# '+title+'\n\n| '+filtered.map(([label])=>label).join(' | ')+' |\n| '+filtered.map(()=>'---').join(' | ')+' |\n'+rows.map(r=>'| '+r+' |').join('\n')+'\n';
+ return markdownToProse('# '+title+'\n\n| '+filtered.map(([label])=>label).join(' | ')+' |\n| '+filtered.map(()=>'---').join(' | ')+' |\n'+rows.map(r=>'| '+r+' |').join('\n')+'\n');
 }
 // Move existing single-course records into a distinct course without dropping content.
 export function migrateCourseScopes(project){
@@ -143,7 +143,19 @@ export function saveSource(project,phase,data,id=null){
 export function updateSourceOnline(project,id,url,online){
  const source=project.sources.find(s=>s.id===id);
  if(!source||safeSourceUrl(source.url)!==safeSourceUrl(url))return project;
- return {...project,sources:project.sources.map(s=>s.id===id?{...s,online,updatedAt:now()}:s),updatedAt:now()};
+ const incoming=onlineRecord({url:source.url,online});
+ if(!incoming)return project;
+ const previous=onlineRecord(source);
+ // A failed reread must never discard already retrieved, usable content.
+ const record=previous?.status==='read'&&incoming.status!=='read'?{...previous,lastAttempt:{status:incoming.status,checkedAt:incoming.checkedAt}}:incoming;
+ return {...project,sources:project.sources.map(s=>s.id===id?{...s,online:record,updatedAt:now()}:s),updatedAt:now()};
+}
+export function saveSourceForProduct(project,phase,itemId,data,{select=true}={}){
+ let next=saveSource(project,data.phase||phase,data,data.id||null);
+ const id=data.id||next.sources.at(-1).id,ref='source:'+id;
+ if(select||!data.id||data.roles?.length)next=chooseProductSource(next,phase,itemId,ref,true);
+ for(const key of data.roles||[])next=assignSourceRole(next,phase,itemId,ref,key,true);
+ return {project:next,source:next.sources.find(s=>s.id===id)};
 }
 export function removeSource(project,id){
  const links=project.context?.productSources||{};
@@ -277,7 +289,7 @@ function sourceEntryMarkdown(project,entry){
  return '### '+entry.title+'\n\n**Type:** '+entry.kind+'\n\n**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
  (entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
  ('**Status:** '+sourceStatus(entry)+'\n\n')+
- (entry.online?.status==='read'?'**Online bronnotities:**\n\n'+entry.online.notes+'\n\n':'')+
+ (entry.online?.status==='read'?'**'+(entry.online.method==='direct'?'Opgehaalde brontekst':'Online bronnotities')+':**\n\n'+markdownToProse(entry.online.notes)+'\n\n':'')+
  (entry.content?entry.content+'\n\n':'');
 }
 export function sourceMarkdown(project){
@@ -403,7 +415,7 @@ export function migrateProductInputs(project){
  return next;
 }
 export function productMarkdown(project,phase,item,result){
- const text=normalizeMarkdown(result).trim();
+ const text=markdownToProse(result).trim();
  const title=productName(item,project.sector);
  // Markdown export is the publishable product. Fields, sources and warnings are kept in JSON.
  return (text.startsWith('# ')?text:'# '+title+(text?'\n\n'+text:''))+'\n';
@@ -412,7 +424,7 @@ export function savePhaseProduct(project,phase,itemId,result){
  const item=catalog[phase]?.find(x=>x.id===itemId);
  if(!item)throw Error('Onbekend product.');
  const old=getPhaseProduct(project,phase,itemId);
- result=normalizeMarkdown(result);
+ result=markdownToProse(result);
  const title=productName(item,project.sector);
  const markdown=productMarkdown(project,phase,item,String(result));
  if(old?.title===title&&old?.result===String(result)&&old?.markdown===markdown)return project;
@@ -423,8 +435,8 @@ export function refreshPhaseProducts(project){
  return {...project,products:project.products.map(prod=>{
   const item=catalog[prod.phase]?.find(x=>x.id===prod.catalogId);
   if(!item||typeof prod.result!=='string')return prod;
-  const title=productName(item,project.sector),markdown=productMarkdown(project,prod.phase,item,prod.result);
-  return title===prod.title&&markdown===prod.markdown?prod:{...prod,title,markdown,updatedAt:now()};
+  const result=markdownToProse(prod.result),title=productName(item,project.sector),markdown=productMarkdown(project,prod.phase,item,result);
+  return title===prod.title&&markdown===prod.markdown&&result===prod.result?prod:{...prod,title,result,markdown,updatedAt:now()};
  })};
 }
 // Version dates and revision numbers remain stable for unchanged exports.

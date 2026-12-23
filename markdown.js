@@ -61,3 +61,33 @@ export function markdownToHtml(markdown){
  }
  return output;
 }
+
+// Turn rectangular Markdown tables into readable paragraphs without dropping
+// headers, empty cells, row order, links, or goal and source codes.
+export function markdownToProse(markdown){
+ const lines=normalizeMarkdown(markdown).split('\n'),out=[];
+ let fence=null;
+ const sentence=value=>/[.!?;:]$/.test(value)?value:value+'.';
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i],marker=line.match(/^\s*(`{3,}|~{3,})/);
+  if(marker){if(!fence)fence=marker[1];else if(marker[1][0]===fence[0]&&marker[1].length>=fence.length)fence=null;out.push(line);continue;}
+  if(fence||!line.includes('|')||!separator(lines[i+1])){out.push(line);continue;}
+  const headings=cells(line);i+=2;
+  const rows=[];
+  while(i<lines.length&&lines[i].trim()&&lines[i].includes('|')&&!/^\s*#/.test(lines[i])&&!/^\s*(`{3,}|~{3,})/.test(lines[i])){
+   const row=cells(lines[i]);rows.push(row);i++;
+  }
+  i--;
+  if(out.length&&out.at(-1)!=='')out.push('');
+  if(!rows.length)out.push(headings.filter(Boolean).join('; '),'');
+  for(const row of rows){
+   const pieces=Array.from({length:Math.max(headings.length,row.length)},(_,j)=>{
+    const label=(headings[j]||'Aanvullende informatie').replace(/^\*\*(.*?)\*\*$/,'$1').replace(/:$/,'').replace(/\*/g,'');
+    const value=(row[j]||'').trim();
+    return '**'+label+':** '+sentence(value||'Niet ingevuld');
+   });
+   out.push(pieces.join(' '),'');
+  }
+ }
+ return out.join('\n');
+}
