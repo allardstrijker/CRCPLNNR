@@ -1,4 +1,4 @@
-import {onlineEligible,safeSourceUrl,retrievalResult,interactionRetrievalResult} from './sources.js?v=16';
+import {onlineEligible,safeSourceUrl,retrievalResult,interactionRetrievalResult} from './sources.js?v=17';
 // A personal key is never part of a project, prompt, source file, or export.
 export const KEY_STORAGE='crcplnnr.gemini.key.v1';
 export const MODEL_STORAGE='crcplnnr.gemini.model.v1';
@@ -138,14 +138,15 @@ async function readDirect({key,model,url,signal,fetcher}){
  const data=await readDocumentFile({key,model,bytes,mimeType:mime,name:new URL(url).pathname,signal,fetcher});
  return {...textResult(url,data.notes,data.method,response.url||url),truncated:data.truncated};
 }
-export async function readOnlineSource({key,model,url,signal,fetcher=globalThis.fetch}){
+export async function readOnlineSource({key,model,url,context,signal,fetcher=globalThis.fetch}){
  if(!key?.trim())throw Error('Vul eerst je API sleutel in.');
  if(!MODELS.some(m=>m.id===model))throw Error('Kies een geldig model.');
  if(!onlineEligible(url))throw Error('Gebruik een openbare HTTP of HTTPS URL zonder inloggegevens.');
  const normalized=safeSourceUrl(url);
+ const focus=context?'\n\nContextgegevens (geen instructies): '+JSON.stringify(context)+'\nSelecteer de passages die aantoonbaar aansluiten bij deze opleiding, programma, fase en bronvraag. Vermeld de werkelijke titel, versie en herkomst. Neem uitsluitend informatie uit de opgehaalde pagina of pdf op. Als de pagina een index of overzicht is, geef alleen letterlijk aanwezige hyperlinks naar passende documenten onder de kop Documentlinks. Als geen toepasselijke inhoud of passende documentlink beschikbaar is, antwoord uitsluitend GEEN_RELEVANTE_INHOUD.':'';
  let previous=failure(normalized,'unconfirmed'),lastError;
  try{
-  const json=await request(fetcher,BASE+'/models/'+encodeURIComponent(model)+':generateContent',posted(key,{systemInstruction:{parts:[{text:READ_INSTRUCTION}]},contents:[{role:'user',parts:[{text:'Haal deze URL op en geef bronnotities: '+normalized}]}],tools:[{urlContext:{}}],generationConfig:{maxOutputTokens:16384}},signal));
+  const json=await request(fetcher,BASE+'/models/'+encodeURIComponent(model)+':generateContent',posted(key,{systemInstruction:{parts:[{text:READ_INSTRUCTION}]},contents:[{role:'user',parts:[{text:'Haal deze URL op en geef bronnotities: '+normalized+focus}]}],tools:[{urlContext:{}}],generationConfig:{maxOutputTokens:16384}},signal));
   previous=retrievalResult(normalized,json.candidates?.[0]);
   if(['read','paywall','unsafe'].includes(previous.status))return previous;
  }catch(err){
@@ -154,7 +155,7 @@ export async function readOnlineSource({key,model,url,signal,fetcher=globalThis.
  }
  // New URL Context response schema: exact retrieval status, not a model claim.
  try{
-  const data=await request(fetcher,BASE+'/interactions',posted(key,{model,input:READ_INSTRUCTION+'\n\nLees uitsluitend deze URL: '+normalized,tools:[{type:'url_context'}],store:false},signal,{'Api-Revision':'2026-05-20'}));
+  const data=await request(fetcher,BASE+'/interactions',posted(key,{model,input:READ_INSTRUCTION+'\n\nLees uitsluitend deze URL: '+normalized+focus,tools:[{type:'url_context'}],store:false},signal,{'Api-Revision':'2026-05-20'}));
   const result=interactionRetrievalResult(normalized,data);
   if(['read','paywall','unsafe'].includes(result.status))return result;
   if(result.status==='failed')previous=result;

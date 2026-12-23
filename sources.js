@@ -14,11 +14,13 @@ export function onlineRecord(source){
 export function sourceStatus(source){
  if(source.kind==='Product')return 'Product uit dit project · inhoud beschikbaar';
  const content=typeof source.content==='string'&&source.content.trim()?'Aangeleverde tekst beschikbaar':'Geen aangeleverde tekst';
- if(!source.url)return content+(typeof source.content==='string'&&source.content.trim()?'':' · alleen titel');
- if(!onlineEligible(source.url))return 'URL niet geschikt voor automatisch inlezen · '+content;
+ const discovery=discoveryRecord(source);
+ const searchStatus=discovery?(hasDiscoveredContent(source)?'Online zoekbronnen opgehaald · inhoud opgeslagen':discovery.status==='failed'?'Online zoeken niet gelukt':'Geen passende inhoud opgehaald')+(discovery.lastAttempt?' · eerdere zoekinhoud behouden':''):'Online zoeken mogelijk';
+ if(!source.url)return content+(source.content?.trim()?'':' · '+(source.autoRead===false&&!discovery?'Automatisch zoeken uitgeschakeld':searchStatus));
+ if(!onlineEligible(source.url))return 'URL niet geschikt voor automatisch inlezen · '+content+(!source.content?.trim()?' · '+searchStatus:'');
  const r=onlineRecord(source);
- const status={read:r?.method==='direct'?'Online opgehaald · brontekst beschikbaar':'Online opgehaald · bronnotities beschikbaar',failed:'Online niet opgehaald',unconfirmed:'Online inlezen niet bevestigd',paywall:'Online niet opgehaald · betaalmuur',unsafe:'Online niet opgehaald · geblokkeerde URL'}[r?.status]||'Online nog niet ingelezen';
- return status+(r?.status==='read'&&!source.content?.trim()?'':' · '+content)+(r?.truncated?' · tekst begrensd':'')+(r?.lastAttempt?' · laatste nieuwe poging niet gelukt; opgeslagen inhoud behouden':'');
+ const status={read:!onlineContentAvailable(source)?'Online opgehaald · geen toepasselijke inhoud':r?.method==='direct'?'Online opgehaald · brontekst beschikbaar':'Online opgehaald · bronnotities beschikbaar',failed:'Online niet opgehaald',unconfirmed:'Online inlezen niet bevestigd',paywall:'Online niet opgehaald · betaalmuur',unsafe:'Online niet opgehaald · geblokkeerde URL'}[r?.status]||'Online nog niet ingelezen';
+ return status+(r?.status==='read'&&!source.content?.trim()?'':' · '+content)+(r?.truncated?' · tekst begrensd':'')+(r?.lastAttempt?' · laatste nieuwe poging niet gelukt; opgeslagen inhoud behouden':'')+(discovery?' · '+searchStatus:'');
 }
 export function needsOnlineRead(source){return onlineEligible(source.url)&&source.autoRead!==false&&!['read','paywall','unsafe'].includes(onlineRecord(source)?.status);}
 export function retrievalResult(url,candidate){
@@ -53,4 +55,24 @@ export function interactionRetrievalResult(url,interaction){
 export function sourceTitleFromUrl(url){
  try{const u=new URL(url),name=decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1)||'').replace(/\.[a-z0-9]{1,6}$/i,'').replace(/[-_]+/g,' ').trim();return name||u.hostname;}
  catch{return 'Online bron';}
+}
+
+// Search provenance is separate from the original supplied URL and text.
+// The signature prevents an old discovery being attached to a changed source.
+export function discoverySignature(source){
+ return JSON.stringify([String(source.title||'').trim(),String(source.note||'').trim(),String(source.url||'').trim()]);
+}
+export function discoveryRecord(source){
+ const r=source.discovery;
+ if(!r||r.signature!==discoverySignature(source)||!['found','no-match','failed'].includes(r.status)||!Array.isArray(r.documents))return null;
+ const documents=r.documents.filter(d=>d&&typeof d.title==='string'&&onlineEligible(d.url)&&typeof d.notes==='string').map(d=>({...d,notes:d.status==='read'?d.notes:''}));
+ return {...r,documents,status:r.status==='found'&&!documents.some(d=>d.notes.trim())?'no-match':r.status};
+}
+export function hasDiscoveredContent(source){return discoveryRecord(source)?.documents.some(d=>d.status==='read'&&d.notes.trim())===true;}
+export function onlineContentAvailable(source){const r=onlineRecord(source);return r?.status==='read'&&!/^GEEN_RELEVANTE_INHOUD\s*[.!]?$/i.test(r.notes.trim());}
+export function needsSourceSearch(source){
+ return source.kind!=='Product'&&source.autoRead!==false&&Boolean(source.title?.trim())&&!source.content?.trim()&&!onlineContentAvailable(source)&&!discoveryRecord(source)&&(!onlineEligible(source.url)||Boolean(onlineRecord(source)));
+}
+export function needsSourceRetrieval(source){
+ return source.autoRead!==false&&!hasDiscoveredContent(source)&&((needsOnlineRead(source)&&!onlineRecord(source))||needsSourceSearch(source));
 }

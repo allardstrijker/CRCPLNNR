@@ -1,7 +1,7 @@
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=16';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=16';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead} from './sources.js?v=16';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=16';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=17';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=17';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=17';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=17';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -138,6 +138,7 @@ export function saveSource(project,phase,data,id=null){
  const url=clean(data.url);
  if(url){let parsed;try{parsed=new URL(url)}catch{throw Error('Vul een geldige URL in.');}if(!safeSourceUrl(url))throw Error('Gebruik een HTTP of HTTPS URL zonder inloggegevens.');}
  const source={...old,id:old?.id||uid(),title,url,requiredFor:Array.isArray(data.requiredFor)?[...new Set(data.requiredFor.filter(x=>productLocation(x)))]:old?.requiredFor||[],note:clean(data.note),content:typeof data.content==='string'?data.content:'',phase:old?.phase||phase,autoRead:data.autoRead!==false,online:onlineRecord({...data,url})||onlineRecord({...old,url})||null,status:old?.status||'aangeleverd',createdAt:old?.createdAt||now(),updatedAt:now()};
+ source.discovery=discoveryRecord({...source,discovery:data.discovery||old?.discovery});
  return {...project,sources:old?project.sources.map(s=>s.id===old.id?source:s):[...project.sources,source],updatedAt:now()};
 }
 export function updateSourceOnline(project,id,url,online){
@@ -149,6 +150,17 @@ export function updateSourceOnline(project,id,url,online){
  // A failed reread must never discard already retrieved, usable content.
  const record=previous?.status==='read'&&incoming.status!=='read'?{...previous,lastAttempt:{status:incoming.status,checkedAt:incoming.checkedAt}}:incoming;
  return {...project,sources:project.sources.map(s=>s.id===id?{...s,online:record,updatedAt:now()}:s),updatedAt:now()};
+}
+export function sourceSearchContext(project,phase,itemId,source){
+ const sector=sectors[project.sector],programme=programmeDetails(project.sector,project.programme),item=catalog[phase]?.find(p=>p.id===itemId),course=courseScoped(phase)?selectedCourse(project):null;
+ return {sector:sector?.name||project.sector,onderwijssector:sector?.full||'',opleiding:project.name,jaar:project.year,opleidingstype:programme?.label||'',studielast:programme?programme.credits+' EC':'',fase:phaseName(phase,project.sector),product:item?productName(item,project.sector):'',cursus:course?.name||'',leerjaar:course?.year||'',bronvereisten:getSourceRoles(project,phase,itemId,source.ref||'source:'+source.id).map(k=>requirementName(k,project.sector))};
+}
+export function updateSourceDiscovery(project,id,result){
+ const source=project.sources.find(s=>s.id===id);if(!source||!result||result.signature!==discoverySignature(source))return project;
+ const incoming=discoveryRecord({...source,discovery:result});if(!incoming)return project;
+ const previous=discoveryRecord(source);
+ const record=previous?.status==='found'&&incoming.status!=='found'?{...previous,lastAttempt:{status:incoming.status,checkedAt:incoming.checkedAt}}:incoming;
+ return {...project,sources:project.sources.map(s=>s.id===id?{...s,discovery:record,updatedAt:now()}:s),updatedAt:now()};
 }
 export function saveSourceForProduct(project,phase,itemId,data,{select=true}={}){
  let next=saveSource(project,data.phase||phase,data,data.id||null);
@@ -168,7 +180,7 @@ export function editLegacyProduct(project,id,title,markdown){
  return {...project,products:project.products.map(prod=>prod.id===id&&prod.type==='legacy'?{...prod,title:clean(title),markdown:String(markdown),updatedAt:now()}:prod),updatedAt:now()};
 }
 export function sourceEntries(project){
- const external=project.sources.map(s=>({ref:'source:'+s.id,title:s.title,requiredFor:s.requiredFor||[],kind:'Bron',phase:s.phase||'start',url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),updatedAt:s.updatedAt||''}));
+ const external=project.sources.map(s=>({ref:'source:'+s.id,title:s.title,requiredFor:s.requiredFor||[],kind:'Bron',phase:s.phase||'start',url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),discovery:discoveryRecord(s),updatedAt:s.updatedAt||''}));
  const internal=project.products.filter(p=>(p.type==='phase-product'&&clean(p.result))||(p.type==='legacy'&&clean(p.markdown))).map(p=>({ref:'product:'+p.id,title:p.title+((project.courses||[]).find(c=>c.id===p.courseId)?' · '+(project.courses||[]).find(c=>c.id===p.courseId).code+' '+(project.courses||[]).find(c=>c.id===p.courseId).name:''),kind:'Product',courseId:p.courseId,phase:p.phase||'start',catalogId:p.catalogId,content:p.type==='legacy'?p.markdown:p.result,updatedAt:p.updatedAt||''}));
  return [...external,...internal];
 }
@@ -237,8 +249,8 @@ export function assignSourceRole(project,phase,id,ref,key,enabled=true){
  return {...next,context:{...next.context,productSourceRoles:{...all,[scope]:{...own,[key]:enabled?[...new Set([...refs,ref])]:refs.filter(r=>r!==ref)}}},updatedAt:now()};
 }
 export function sourceUsability(entry,{afterRead=false}={}){
- if(clean(entry.content)||onlineRecord(entry)?.status==='read')return 'available';
- if(!afterRead&&needsOnlineRead(entry)&&!onlineRecord(entry))return 'pending';
+ if(clean(entry.content)||onlineContentAvailable(entry)||hasDiscoveredContent(entry))return 'available';
+ if(!afterRead&&((needsOnlineRead(entry)&&!onlineRecord(entry))||needsSourceSearch(entry)))return 'pending';
  return 'missing';
 }
 // The same preparation report powers the interface and the full prompt.
@@ -290,6 +302,7 @@ function sourceEntryMarkdown(project,entry){
  (entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
  ('**Status:** '+sourceStatus(entry)+'\n\n')+
  (entry.online?.status==='read'?'**'+(entry.online.method==='direct'?'Opgehaalde brontekst':'Online bronnotities')+':**\n\n'+markdownToProse(entry.online.notes)+'\n\n':'')+
+ (entry.discovery?'**Online zoekinformatie:** '+entry.discovery.query+'\n\n'+entry.discovery.documents.map(d=>'**'+d.title+'**\n\n'+d.url+'\n\n'+(d.match==='title-match'?'Titel komt overeen; controleer document en versie.':'Aanvullende gevonden bron; controleer toepasbaarheid.')+'\n\nOpgehaald of gecontroleerd: '+(d.checkedAt||entry.discovery.checkedAt)+'\n\n'+(d.notes?markdownToProse(d.notes):'Inhoud niet opgehaald.')+'\n\n').join(''):'')+
  (entry.content?entry.content+'\n\n':'');
 }
 export function sourceMarkdown(project){

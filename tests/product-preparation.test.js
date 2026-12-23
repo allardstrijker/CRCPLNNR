@@ -13,7 +13,8 @@ test('official goals require a source with content and not just an unrelated pro
  p=saveSource(p,'landelijk',{title:'Alleen titel'});
  const ref=sourceRef(p);
  p=assignSourceRole(p,'landelijk','landelijke-doelen',ref,'Officiële doeltekst en bron');
- assert.equal(productPreparation(p,'landelijk','landelijke-doelen').sources[0].state,'missing');
+ assert.equal(productPreparation(p,'landelijk','landelijke-doelen').sources[0].state,'pending');
+ assert.equal(productPreparation(p,'landelijk','landelijke-doelen',{afterRead:true}).sources[0].state,'missing');
  p=saveSource(p,'landelijk',{title:'Officiële bron',content:'Originele formulering'},p.sources.at(-1).id);
  r=productPreparation(p,'landelijk','landelijke-doelen');assert.equal(r.sources[0].state,'available');
  assert.equal(r.missing.length,0);
@@ -27,7 +28,8 @@ test('pending source requires another decision after unsuccessful retrieval',()=
  assert.equal(productPreparation(p,'landelijk','landelijke-doelen').sources[0].state,'pending');
  assert.equal(productPreparation(p,'landelijk','landelijke-doelen',{afterRead:true}).sources[0].state,'missing');
  p=updateSourceOnline(p,p.sources[0].id,'https://example.org/doc',{url:'https://example.org/doc',status:'failed',notes:'',checkedAt:'2026-12-22'});
- assert.ok(productPreparation(p,'landelijk','landelijke-doelen').missing.some(x=>x.type==='source'));
+ assert.equal(productPreparation(p,'landelijk','landelijke-doelen').sources[0].state,'pending');
+ assert.ok(productPreparation(p,'landelijk','landelijke-doelen',{afterRead:true}).missing.some(x=>x.type==='source'));
  p=updateSourceOnline(p,p.sources[0].id,'https://example.org/doc',{url:'https://example.org/doc',status:'read',notes:'Bevestigde bronnotities',checkedAt:'2026-12-22'});
  assert.equal(productPreparation(p,'landelijk','landelijke-doelen',{afterRead:true}).sources[0].state,'available');
 });
@@ -86,7 +88,8 @@ test('removed sources and explicit unassignment no longer satisfy a requirement'
 test('a selected additional source without content requires a choice too',()=>{
  let p=saveSource(make(),'instelling',{title:'Aanvullende bron'});
  const ref=sourceRef(p);p=setProductSources(p,'instelling','strategie',[ref]);
- assert.ok(productPreparation(p,'instelling','strategie').missing.some(x=>x.type==='selectedSource'&&x.key===ref));
+ assert.ok(productPreparation(p,'instelling','strategie').selected.some(s=>s.ref===ref&&s.usability==='pending'));
+ assert.ok(productPreparation(p,'instelling','strategie',{afterRead:true}).missing.some(x=>x.type==='selectedSource'&&x.key===ref));
  p=setProductSources(p,'instelling','strategie',[]);
  assert.ok(!productPreparation(p,'instelling','strategie').missing.some(x=>x.type==='selectedSource'));
 });

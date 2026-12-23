@@ -281,6 +281,77 @@
             "items": {
               "type": "string"
             }
+          },
+          "discovery": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "signature": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              },
+              "context": {
+                "type": "object"
+              },
+              "status": {
+                "enum": [
+                  "found",
+                  "no-match",
+                  "failed"
+                ]
+              },
+              "checkedAt": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "documents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "title",
+                    "url",
+                    "notes",
+                    "status"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "notes": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "match": {
+                      "enum": [
+                        "title-match",
+                        "related"
+                      ]
+                    },
+                    "metadata": {
+                      "type": "string"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
