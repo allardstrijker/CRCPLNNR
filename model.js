@@ -1,8 +1,8 @@
-import {optionalInformation} from './requirements.js?v=20';
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=20';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=20';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=20';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=20';
+import {optionalInformation} from './requirements.js?v=21';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=21';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=21';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=21';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=21';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -15,7 +15,7 @@ export function validateDetails(sector,name,year){
  return {sector,name:clean(name),year:String(year)};
 }
 export function createProject(sector,name,year,programme=null){
- return {schemaVersion:2,id:uid(),...validateDetails(sector,name,year),programme:programmeDetails(sector,programme),createdAt:now(),updatedAt:now(),activePhase:'start',planned:{},courses:[],activeCourseId:null,products:[],context:{},sources:[],goals:[],relationships:[]};
+ return {schemaVersion:2,id:uid(),...validateDetails(sector,name,year),programme:programmeDetails(sector,programme),createdAt:now(),updatedAt:now(),activePhase:'landelijk',planned:{},courses:[],activeCourseId:null,products:[],context:{},sources:[],goals:[],relationships:[]};
 }
 export function updateDetails(project,sector,name,year,programme=sector===project.sector?project.programme:null){return {...project,...validateDetails(sector,name,year),programme:programmeDetails(sector,programme),updatedAt:now()}}
 export function projectTitle(project){return project.name||'Naamloos project'}
@@ -84,7 +84,7 @@ export function validateProject(raw){
  }
  const cleanCourses=courses.map(c=>({...c,year:clean(c.year),period:clean(c.period),load:clean(c.load),assessment:clean(c.assessment),goals:clean(c.goals),originalCode:clean(c.originalCode)}));
  if(raw.planned&&typeof raw.planned==='object')for(const [id,items] of Object.entries(raw.planned)){if(validPhases.includes(id.split(':')[0])&&Array.isArray(items))planned[id]=items.filter(x=>catalog[id.split(':')[0]]?.some(p=>p.id===x));}
- return migrateProductInputs({...raw,programme:programmeDetails(raw.sector,raw.programme),courses:cleanCourses,activeCourseId:courseIds.has(raw.activeCourseId)?raw.activeCourseId:null,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'start',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources.filter(s=>s&&typeof s.id==='string'&&typeof s.title==='string'):[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]});
+ return migrateProductInputs({...raw,programme:programmeDetails(raw.sector,raw.programme),courses:cleanCourses,activeCourseId:courseIds.has(raw.activeCourseId)?raw.activeCourseId:null,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'landelijk',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources.filter(s=>s&&typeof s.id==='string'&&typeof s.title==='string'):[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]});
 }
 export function migrateLegacy(raw){
  if(raw.schemaVersion!==1||typeof raw.id!=='string'||!raw.id||!clean(raw.title)||!Array.isArray(raw.records))throw Error('Dit oudere project kan niet worden geopend.');
@@ -94,7 +94,7 @@ export function migrateLegacy(raw){
   const fields=[['Context',r.context],['Doelen',r.goals],['Opleidingsdoelen',r.programmeGoals],['Cursusdoelen',r.courseGoals],['Cursusnaam',r.courseName],['Leerjaar',r.learningYear],['Bronnen',r.sources],['Resultaat',r.result],['Review',r.review]];
   return {id:clean(r.id)||'legacy-'+i,type:'legacy',phase:phases.some(x=>x.id===r.level)?r.level:'start',title,markdown:'# '+title+'\n\n'+fields.filter(([,v])=>clean(v)).map(([k,v])=>'## '+k+'\n\n'+v).join('\n\n')+'\n',status:clean(r.status)||'concept',updatedAt:clean(r.updated)||now()};
  });
- return {schemaVersion:2,id:raw.id,name,sector,year,createdAt:now(),updatedAt:now(),activePhase:'start',planned:{},products,context:{legacyContext:clean(raw.context),strategicThemes:clean(raw.strategicThemes)},sources:[],goals:Array.isArray(raw.goalRegistry)?raw.goalRegistry:[],relationships:[],legacy:raw};
+ return {schemaVersion:2,id:raw.id,name,sector,year,createdAt:now(),updatedAt:now(),activePhase:'landelijk',planned:{},products,context:{legacyContext:clean(raw.context),strategicThemes:clean(raw.strategicThemes)},sources:[],goals:Array.isArray(raw.goalRegistry)?raw.goalRegistry:[],relationships:[],legacy:raw};
 }
 export function needsDetails(project){try{validateDetails(project.sector,project.name,project.year);return false}catch{return true}}
 export function readLibrary(storage){
@@ -181,16 +181,24 @@ export function startplanMarkdown(project,goal){
 // The shared register contains supplied sources and completed product content.
 const phaseIndex=id=>phases.findIndex(x=>x.id===id);
 // The source's product identity is not the same as a selection for another product.
-export function sourceProduct(project,source){
- const location=productLocation(source?.productId);
- if(!location)return null;
- const course=courseScoped(location.phase)?(project.courses||[]).find(c=>c.id===source.productCourseId):null;
- if(courseScoped(location.phase)&&!course)return null;
- return {id:location.item.id,phase:location.phase,courseId:course?.id||null,label:productName(location.item,project.sector),title:productName(location.item,project.sector)+(course?' · '+course.code+' '+course.name:'')};
+function rawSourceLinks(source){
+ return Array.isArray(source?.productLinks)?source.productLinks:source?.productId?[{productId:source.productId,productCourseId:source.productCourseId||null}]:[];
 }
+export function sourceProducts(project,source){
+ const targets=new Map();
+ for(const link of rawSourceLinks(source)){
+  const location=productLocation(link?.productId);
+  if(!location)continue;
+  const course=courseScoped(location.phase)?(project.courses||[]).find(c=>c.id===link.productCourseId):null;
+  if(courseScoped(location.phase)&&!course)continue;
+  const label=productName(location.item,project.sector),id=location.item.id,courseId=course?.id||null;
+  targets.set(id+':'+(courseId||''),{id,phase:location.phase,courseId,label,title:label+(course?' · '+course.code+' '+course.name:'')});
+ }
+ return [...targets.values()];
+}
+export function sourceProduct(project,source){return sourceProducts(project,source)[0]||null;}
 function sourceRepresents(project,source,id,courseId){
- const target=sourceProduct(project,source);
- return Boolean(target&&target.id===id&&(!courseScoped(target.phase)||target.courseId===courseId));
+ return sourceProducts(project,source).some(target=>target.id===id&&(!courseScoped(target.phase)||target.courseId===courseId));
 }
 export function automaticSourceRefs(project,phase,id,courseId=project.activeCourseId){
  const item=catalog[phase]?.find(p=>p.id===id);
@@ -206,17 +214,21 @@ export function saveSource(project,phase,data,id=null){
  const url=clean(data.url);
  if(url){let parsed;try{parsed=new URL(url)}catch{throw Error('Vul een geldige URL in.');}if(!safeSourceUrl(url))throw Error('Gebruik een HTTP of HTTPS URL zonder inloggegevens.');}
  const source={...old,id:old?.id||uid(),title,url,requiredFor:Array.isArray(data.requiredFor)?[...new Set(data.requiredFor.filter(x=>productLocation(x)))]:old?.requiredFor||[],note:clean(data.note),content:typeof data.content==='string'?data.content:'',phase:old?.phase||phase,autoRead:data.autoRead!==false,online:onlineRecord({...data,url})||onlineRecord({...old,url})||null,status:old?.status||'aangeleverd',createdAt:old?.createdAt||now(),updatedAt:now()};
- const requested=Object.hasOwn(data,'productId')?clean(data.productId):clean(old?.productId);
- if(requested){
-  const location=productLocation(requested);
+ // Keep reading legacy single-link project files and callers.
+ const legacyChanged=old&&data.productLinks===old.productLinks&&Object.hasOwn(data,'productId')&&(data.productId!==old.productId||data.productCourseId!==old.productCourseId);
+ const requested=Array.isArray(data.productLinks)&&!legacyChanged?data.productLinks:Object.hasOwn(data,'productId')?(data.productId?[{productId:data.productId,productCourseId:data.productCourseId??old?.productCourseId}]:[]):rawSourceLinks(old);
+ const links=new Map();
+ for(const link of requested){
+  const location=productLocation(link?.productId);
   if(!location)throw Error('Kies een geldig product bij deze bron.');
-  source.productId=requested;
-  const courseId=Object.hasOwn(data,'productCourseId')?data.productCourseId:old?.productCourseId;
-  if(courseScoped(location.phase)){
-   if(!(project.courses||[]).some(c=>c.id===courseId))throw Error('Kies de '+sectors[project.sector].course.toLowerCase()+' waarop dit bestaande product betrekking heeft.');
-   source.productCourseId=courseId;
-  }else source.productCourseId=null;
- }else{source.productId=null;source.productCourseId=null;}
+  const productCourseId=courseScoped(location.phase)?link.productCourseId:null;
+  if(courseScoped(location.phase)&&!(project.courses||[]).some(c=>c.id===productCourseId))throw Error('Kies de '+sectors[project.sector].course.toLowerCase()+' waarop dit bestaande product betrekking heeft.');
+  links.set(link.productId+':'+(productCourseId||''),{productId:link.productId,productCourseId});
+ }
+ source.productLinks=[...links.values()];
+ source.productId=source.productLinks[0]?.productId||null;
+ source.productCourseId=source.productLinks[0]?.productCourseId||null;
+ if(data.importedFrom)source.importedFrom=JSON.parse(JSON.stringify(data.importedFrom));
  source.discovery=discoveryRecord({...source,discovery:data.discovery||old?.discovery});
  return {...project,sources:old?project.sources.map(s=>s.id===old.id?source:s):[...project.sources,source],updatedAt:now()};
 }
@@ -231,8 +243,9 @@ export function updateSourceOnline(project,id,url,online){
  return {...project,sources:project.sources.map(s=>s.id===id?{...s,online:record,updatedAt:now()}:s),updatedAt:now()};
 }
 export function sourceSearchContext(project,phase,itemId,source){
- const sector=sectors[project.sector],programme=programmeDetails(project.sector,project.programme),item=catalog[phase]?.find(p=>p.id===itemId),target=sourceProduct(project,source),course=target?(project.courses||[]).find(c=>c.id===target.courseId):courseScoped(phase)?selectedCourse(project):null;
- return {sector:sector?.name||project.sector,onderwijssector:sector?.full||'',opleiding:project.name,jaar:project.year,opleidingstype:programme?.label||'',studielast:programme?programme.credits+' EC':'',fase:phaseName(target?.phase||phase,project.sector),product:target?.label||(item?productName(item,project.sector):''),...(target&&target.id!==itemId?{gebruiktVoor:item?productName(item,project.sector):''}:{}),cursus:course?.name||'',leerjaar:course?.year||'',bronvereisten:getSourceRoles(project,phase,itemId,source.ref||'source:'+source.id).map(k=>requirementName(k,project.sector))};
+ const sector=sectors[project.sector],programme=programmeDetails(project.sector,project.programme),item=catalog[phase]?.find(p=>p.id===itemId),targets=sourceProducts(project,source),target=targets.find(t=>t.id===itemId&&(!t.courseId||t.courseId===project.activeCourseId))||targets[0],course=target?(project.courses||[]).find(c=>c.id===target.courseId):courseScoped(phase)?selectedCourse(project):null;
+ return {sector:sector?.name||project.sector,onderwijssector:sector?.full||'',opleiding:project.name,jaar:project.year,opleidingstype:programme?.label||'',studielast:programme?programme.credits+' EC':'',fase:phaseName(target?.phase||phase,project.sector),product:target?.label||(item?productName(item,project.sector):''),producten:targets.map(t=>t.title),...(target&&target.id!==itemId?{gebruiktVoor:item?productName(item,project.sector):''}:{}),cursus:course?.name||'',leerjaar:course?.year||'',bronvereisten:getSourceRoles(project,phase,itemId,source.ref||'source:'+source.id).map(k=>requirementName(k,project.sector))};
+
 }
 export function updateSourceDiscovery(project,id,result){
  const source=project.sources.find(s=>s.id===id);if(!source||!result||result.signature!==discoverySignature(source))return project;
@@ -260,11 +273,32 @@ export function editLegacyProduct(project,id,title,markdown){
 }
 export function sourceEntries(project){
  const external=project.sources.map(s=>{
-  const target=sourceProduct(project,s);
-  return {ref:'source:'+s.id,title:s.title,requiredFor:s.requiredFor||[],kind:'Bron',phase:target?.phase||s.phase||'start',productId:target?.id||null,productCourseId:target?.courseId||null,productLabel:target?.title||null,url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),discovery:discoveryRecord(s),updatedAt:s.updatedAt||''};
+  const targets=sourceProducts(project,s),target=targets[0];
+  return {ref:'source:'+s.id,title:s.title,requiredFor:s.requiredFor||[],kind:'Bron',phase:target?.phase||s.phase||'start',productId:target?.id||null,productCourseId:target?.courseId||null,productLinks:targets.map(t=>({productId:t.id,productCourseId:t.courseId})),productLabels:targets.map(t=>t.title),productLabel:targets.map(t=>t.title).join(', ')||null,importedFrom:s.importedFrom||null,url:s.url||'',note:s.note||'',content:s.content||'',autoRead:s.autoRead!==false,online:onlineRecord(s),discovery:discoveryRecord(s),updatedAt:s.updatedAt||''};
  });
  const internal=project.products.filter(p=>(p.type==='phase-product'&&clean(p.result))||(p.type==='legacy'&&clean(p.markdown))).map(p=>({ref:'product:'+p.id,title:p.title+((project.courses||[]).find(c=>c.id===p.courseId)?' · '+(project.courses||[]).find(c=>c.id===p.courseId).code+' '+(project.courses||[]).find(c=>c.id===p.courseId).name:''),kind:'Product',courseId:p.courseId,phase:p.phase||'start',catalogId:p.catalogId,content:p.type==='legacy'?p.markdown:p.result,updatedAt:p.updatedAt||''}));
  return [...external,...internal];
+}
+// Copy only deliberately selected sources from projects in the same sector.
+export function copyProjectSources(project,projects,selections,{copyProductLinks=false}={}){
+ let next=project;
+ const seen=new Set();
+ for(const selection of selections||[]){
+  const donor=projects.find(p=>p.id===selection.projectId&&p.id!==project.id&&p.sector===project.sector);
+  if(!donor)continue;
+  const key=donor.id+':'+selection.ref;
+  if(seen.has(key))continue;
+  const entry=sourceEntries(donor).find(e=>e.ref===selection.ref);
+  if(!entry)continue;
+  seen.add(key);
+  const old=entry.kind==='Bron'?donor.sources.find(s=>'source:'+s.id===entry.ref):null;
+  const candidates=old?sourceProducts(donor,old).map(t=>({productId:t.id,productCourseId:t.courseId})):entry.catalogId?[{productId:entry.catalogId,productCourseId:entry.courseId||null}]:[];
+  const productLinks=copyProductLinks?candidates.filter(l=>productLocation(l.productId)&&!courseScoped(productLocation(l.productId).phase)):[];
+  const importedFrom={projectId:donor.id,projectName:donor.name,projectYear:donor.year,sourceRef:entry.ref,importedAt:now()};
+  const data=JSON.parse(JSON.stringify({title:entry.title,url:entry.url||'',note:entry.note||'',content:entry.content||'',autoRead:old?old.autoRead!==false:false,online:entry.online||null,discovery:entry.discovery||null,productLinks,importedFrom}));
+  next=saveSource(next,old?.phase||entry.phase||'landelijk',data);
+ }
+ return next;
 }
 export function getProductSources(project,phase,catalogId,courseId=project.activeCourseId){
  const refs=project.context?.productSources?.[productKey(project,phase,catalogId,courseId)];
@@ -365,7 +399,7 @@ export function productPreparation(project,phase,id,{afterRead=false}={}){
  const candidateMatches=key=>{
   const assigned=selected.filter(s=>s.roles.includes(key));
   if(assigned.length||Object.hasOwn(roleMap,key))return {matches:assigned,inferred:false};
-  const matches=selected.filter(s=>!autoRefs.has(s.ref)&&!s.roles.length&&!s.productId);
+  const matches=selected.filter(s=>!autoRefs.has(s.ref)&&!s.roles.length&&!s.productLinks?.length);
   return {matches,inferred:matches.length>0};
  };
  const unique=list=>[...new Map(list.map(s=>[s.ref,s])).values()];
@@ -373,7 +407,7 @@ export function productPreparation(project,phase,id,{afterRead=false}={}){
   const candidate=candidateMatches(key);
   // A classified national profile may supply original qualification goals.
   // It is a candidate, not an assertion that all official text is complete.
-  const relevant=key==='Officieel landelijk profiel'?ownSources:key==='Officiële doeltekst en bron'?selected.filter(s=>['landelijk-opleidingsprofiel','landelijke-doelen'].includes(s.productId)):ownSources;
+  const relevant=key==='Officieel landelijk profiel'?ownSources:key==='Officiële doeltekst en bron'?selected.filter(s=>['landelijk-opleidingsprofiel','landelijke-doelen'].some(id=>sourceRepresents(project,s,id,null))):ownSources;
   const matches=unique([...relevant,...candidate.matches]);
   return {key,label:requirementName(key,project.sector),matches,inferred:candidate.inferred||relevant.length>0,state:sourceState(matches),optional:false};
  });
@@ -403,8 +437,8 @@ export function selectedSourceEntries(project,phase,catalogId){
  return sourceEntries(project).filter(s=>refs.includes(s.ref));
 }
 export function sourceEntryMarkdown(project,entry){
- return '### '+entry.title+'\n\n**Type:** '+(entry.productLabel?'Bestaand product':entry.kind)+'\n\n'+(entry.productLabel?'**Product:** '+entry.productLabel+'\n\n':'')+'**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
- (entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
+ return '### '+entry.title+'\n\n**Type:** '+(entry.productLabel?'Bestaand product':entry.kind)+'\n\n'+(entry.productLabel?(entry.productLinks?.length>1?'**Producten:** ':'**Product:** ')+entry.productLabel+'\n\n':'')+'**Fase:** '+phaseName(entry.phase,project.sector)+'\n\n'+
+ (entry.importedFrom?'**Overgenomen uit project:** '+entry.importedFrom.projectName+' ('+entry.importedFrom.projectYear+')\n\n':'')+(entry.url?'**URL:** '+entry.url+'\n\n':'')+(entry.note?'**Toelichting:** '+entry.note+'\n\n':'')+
  ('**Status:** '+sourceStatus(entry)+'\n\n')+
  (entry.online?.status==='read'?'**'+(entry.online.method==='direct'?'Opgehaalde brontekst':'Online bronnotities')+':**\n\n'+markdownToProse(entry.online.notes)+'\n\n':'')+
  (entry.discovery?'**Online zoekinformatie:** '+entry.discovery.query+'\n\n'+entry.discovery.documents.map(d=>'**'+d.title+'**\n\n'+d.url+'\n\n'+(d.match==='title-match'?'Titel komt overeen; controleer document en versie.':'Aanvullende gevonden bron; controleer toepasbaarheid.')+'\n\nOpgehaald of gecontroleerd: '+(d.checkedAt||entry.discovery.checkedAt)+'\n\n'+(d.notes?markdownToProse(d.notes):'Inhoud niet opgehaald.')+'\n\n').join(''):'')+

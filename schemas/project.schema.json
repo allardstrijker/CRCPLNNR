@@ -366,6 +366,49 @@
               "null"
             ],
             "description": "Cursus of module waarop een bestaand cursusgebonden product betrekking heeft."
+          },
+          "productLinks": {
+            "type": "array",
+            "description": "Alle bestaande producten die deze bron daadwerkelijk bevat, onafhankelijk van de selectie als bron voor andere producten.",
+            "items": {
+              "type": "object",
+              "required": [
+                "productId",
+                "productCourseId"
+              ],
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "productCourseId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "importedFrom": {
+            "type": "object",
+            "description": "Herkomst van een zelfstandige kopie uit een ander project.",
+            "properties": {
+              "projectId": {
+                "type": "string"
+              },
+              "projectName": {
+                "type": "string"
+              },
+              "projectYear": {
+                "type": "string"
+              },
+              "sourceRef": {
+                "type": "string"
+              },
+              "importedAt": {
+                "type": "string"
+              }
+            }
           }
         }
       }

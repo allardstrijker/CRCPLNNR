@@ -1,5 +1,5 @@
-import {onlineEligible,safeSourceUrl,onlineRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=20';
-import {readOnlineSource,MODELS} from './gemini.js?v=20';
+import {onlineEligible,safeSourceUrl,onlineRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=21';
+import {readOnlineSource,MODELS} from './gemini.js?v=21';
 export const SEARCH_KEY_STORAGE='crcplnnr.search.key.v1';
 export function readSearchKey(storage){try{return storage.getItem(SEARCH_KEY_STORAGE)||'';}catch{return '';}}
 export function saveSearchKey(storage,key){const value=String(key||'').trim();if(/\s/.test(value))throw Error('De zoeksleutel bevat spaties.');if(value)storage.setItem(SEARCH_KEY_STORAGE,value);else storage.removeItem(SEARCH_KEY_STORAGE);return value;}
@@ -9,7 +9,7 @@ const tokens=t=>normalize(t).split(/\s+/).filter(w=>w.length>=3&&!['het','een','
 const overlap=(a,b)=>{const x=[...new Set(tokens(a))],y=new Set(tokens(b));return x.length?x.filter(w=>y.has(w)).length/x.length:0;};
 export function searchQuery(source,context){
  // Keep the actual title first and add context, not entire project contents.
- return [trim(source.title,220),trim(context.sector,35),trim(context.opleiding,100),trim(context.opleidingstype,35),trim(context.product,70),trim(context.cursus,60),trim(source.note,100)].filter(Boolean).join(' ').slice(0,400);
+ return [trim(source.title,220),trim(context.sector,35),trim(context.opleiding,100),trim(context.opleidingstype,35),trim((context.producten?.length?context.producten.join(" "):context.product),120),trim(context.cursus,60),trim(source.note,100)].filter(Boolean).join(' ').slice(0,400);
 }
 const officialPortals=[
  {sector:'HBO',pattern:/landelijk|opleidingsprofiel|beroepsprofiel/i,title:'Opleidingsprofielen (Vereniging Hogescholen)',url:'https://www.vereniginghogescholen.nl/profielenbank'},
@@ -51,7 +51,7 @@ export async function discoverSource({source,context,key,model,searchKey='',sign
  if(!candidates.length&&key&&MODELS.some(m=>m.id===model)){try{candidates.push(...await groundedCandidates({source,context,key,model,signal,fetcher}));completed=true;}catch(e){if(e.name==='AbortError')throw e;errors.push('Online zoekdienst: '+e.message);}}
  // Public metadata and authoritative sector portals remain available without a search key.
  if(!candidates.length){try{candidates.push(...await bibliographicCandidates({source,context,signal,fetcher}));completed=true;}catch(e){if(e.name==='AbortError')throw e;errors.push('Open publicatiezoekdienst niet bereikbaar.');}}
- const portals=officialPortals.filter(p=>p.sector===context.sector&&p.pattern.test(source.title+' '+context.product)).map(p=>({...p,provider:'officiële sectorportal',description:''}));
+ const portals=officialPortals.filter(p=>p.sector===context.sector&&p.pattern.test(source.title+' '+context.product+' '+(context.producten||[]).join(' '))).map(p=>({...p,provider:'officiële sectorportal',description:''}));
  candidates.push(...portals);
  const list=candidateList(candidates,source,context).filter(c=>c.url!==safeSourceUrl(source.url)).slice(0,3),seen=new Set(list.map(c=>c.url));
  for(const c of list){

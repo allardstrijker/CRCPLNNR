@@ -311,3 +311,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 
 /* Availability is visible even while the product is collapsed. */
 .product-available{display:inline-flex;align-items:center;justify-content:center;flex:0 0 25px;height:25px;margin-top:12px;border-radius:50%;background:#e8f4ec;color:#24683b;font-size:1.04rem;font-weight:800;line-height:1}
+.source-copy{margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.source-copy summary{cursor:pointer;font-weight:650}
+.source-copy-project{padding:10px 0;border-bottom:1px solid var(--line)}
+.source-copy-list{display:grid;gap:8px;padding:10px 0}
+.source-copy-option{display:flex;align-items:flex-start;gap:10px;padding:8px 0;cursor:pointer;overflow-wrap:anywhere}
+.source-copy-option input{margin-top:3px}
+.source-product-links{padding:12px 0}
+.source-product-links h4{margin:0 0 8px}
+.source-link-list{display:grid;gap:8px;margin:12px 0}
+.source-link-item{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px;border:1px solid var(--line);border-radius:8px;background:white}
+.source-link-item span{flex:1;min-width:120px;overflow-wrap:anywhere}

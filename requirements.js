@@ -1,5 +1,5 @@
-import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=20';
-import {productGuidance} from './guidance.js?v=20';
+import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=21';
+import {productGuidance} from './guidance.js?v=21';
 const g=(question,explanation,example)=>({question,explanation,example});
 // Illustrative answers, not defaults or descriptions of a particular programme.
 const information={
