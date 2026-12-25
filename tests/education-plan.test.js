@@ -20,7 +20,8 @@ test('one visible education plan replaces the former three products and is used 
  for(const v of ['Bevestigd profiel','VISIE','MISSIE','THEMAS','maximaal vijf onderwerpen','maximaal vijf subonderwerpen','Miller raamwerk','https://www.vereniginghogescholen.nl/profielenbank','volledig worden gedekt'])assert.ok(prompt.includes(v),v);
  p=savePhaseProduct(p,'opleiding','opleidingsplan','O1 SO1.1 OD1');
  const prep=productPreparation(p,'opleiding','cursusverdeling');
- assert.ok(prep.missing.some(m=>m.key==='Interdisciplinaire onderdelen'));
+ assert.ok(prep.sources.some(m=>m.key==='Interdisciplinaire onderdelen'&&m.derived));
+ assert.ok(!prep.inputs.some(m=>m.key==='Interdisciplinaire onderdelen'));
  const programme=buildProductPrompt(p,'opleiding','cursusverdeling').prompt;
  for(const v of ['O1 SO1.1 OD1','THEMAS','5 tot 30 EC','140 studiebelastingsuren','4 x 60 EC','2 x 60 EC','ZelCom Laag','ZelCom Midden','ZelCom Hoog','Interdisciplinaire onderdelen'])assert.ok(programme.includes(v),v);
  assert.ok(productDependencies('opleiding',catalog.opleiding.find(p=>p.id==='programma')).some(g=>g.ids.includes('cursusverdeling')));

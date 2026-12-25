@@ -1,5 +1,5 @@
-import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=22';
-import {productGuidance} from './guidance.js?v=22';
+import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=23';
+import {productGuidance} from './guidance.js?v=23';
 const g=(question,explanation,example)=>({question,explanation,example});
 // Illustrative answers, not defaults or descriptions of a particular programme.
 const information={
@@ -51,7 +51,7 @@ const information={
  'Toepasselijk kwaliteitskader':g('Aan welke kwaliteitscriteria moet het ontwerp voldoen?','Geef het toepasselijke interne of externe beoordelingskader. Voeg de versie als bron toe.','Een vastgesteld kwaliteitskader met criteria voor samenhang, uitvoering en evaluatie.'),
  'Evaluatiegegevens':g('Welke resultaten van evaluaties zijn beschikbaar?','Geef aantoonbare uitkomsten van bijvoorbeeld vragenlijsten, observaties of analyses.','De evaluatie noemt duidelijke instructies, maar onvoldoende oefentijd.'),
  'Bevindingen':g('Welke verbeterpunten en sterke punten zijn vastgesteld?','Beschrijf conclusies die uit beschikbare evaluatiegegevens volgen.','De doelen zijn helder; de toetscriteria moeten specifieker worden.'),
- 'Interdisciplinaire onderdelen':g('Welke interdisciplinaire onderdelen zijn afgesproken?','Noteer de afgesproken gezamenlijke cursussen, projecten, minoren of leerlijnen, zo mogelijk met omvang en periode. Als er geen afspraken zijn, vermeld dat expliciet.','Bijv. interprofessioneel project van 10 EC in jaar 2, of: geen interdisciplinaire afspraken.')
+ 'Interdisciplinaire onderdelen':g('Welke interdisciplinaire onderdelen zijn afgesproken?','Voeg een bron toe waarin afspraken over gezamenlijke cursussen, projecten, minoren of leerlijnen zijn vastgelegd. Leid omvang en periode af uit de bron; verzin geen afspraken.','Bijv. interprofessioneel project van 10 EC in jaar 2, of: geen interdisciplinaire afspraken.')
 };
 const sources={
  'Officieel landelijk profiel':g('Welk officieel document bevat het toepasselijke landelijke profiel of kader?','Dit is een bestaand gezaghebbend product. Voeg de oorspronkelijke publicatie toe, niet een nieuw bedacht profiel.','{profile} van het gekozen programma, met officiële titel en URL.'),
@@ -66,10 +66,10 @@ const sources={
  'Bronnenregister':g('Welke gebruikte bronnen wil je controleren?','Selecteer de bronnen met titel, herkomst, inhoud en URL waar mogelijk.','De officiële publicaties en artikelen die voor het ontwerp zijn gebruikt.'),
  'Bewijsstukken':g('Welke documenten laten de kwaliteit van het ontwerp zien?','Het bewijs maakt een controleerbare zelfevaluatie mogelijk.','Vastgestelde doelen, toetsmateriaal en evaluatieverslagen.'),
  'Ontwerp':g('Welk bestaand ontwerp wil je implementeren?','De implementatieplanning moet aansluiten op de daadwerkelijk gemaakte ontwerpkeuzes.','Het vastgestelde programma met doelen en activiteiten.'),
- 'Toekomstbeeld':g('Hoe wil je dat het onderwijs en leren er in de toekomst uitzien?','Een toekomstbeeld geeft richting aan de visie. Voeg een beleidsbron toe of beschrijf het zelf.','{learnersCap} leren steeds zelfstandiger en krijgen passende feedback.'),
- 'Toekomstbeeld opleiding':g('Hoe wil je dat {learners} in dit programma leren en zich ontwikkelen?','Beschrijf de eigen onderwijsprincipes en de gewenste ontwikkeling binnen dit programma. Gebruik de visie van de instelling wanneer die beschikbaar is. Voeg een bron toe of geef zelf antwoord.','{learnersCap} passen kennis toe in betekenisvolle situaties, krijgen gerichte feedback en leren steeds meer zelfstandig.'),
+ 'Toekomstbeeld':g('Hoe wil je dat het onderwijs en leren er in de toekomst uitzien?','Een toekomstbeeld geeft richting aan de visie. Voeg een beleidsbron toe waaruit het toekomstbeeld kan worden afgeleid.','{learnersCap} leren steeds zelfstandiger en krijgen passende feedback.'),
+ 'Toekomstbeeld opleiding':g('Hoe wil je dat {learners} in dit programma leren en zich ontwikkelen?','Leid onderwijsprincipes en de gewenste ontwikkeling af uit de visie van de instelling en andere beschikbare bronnen.','{learnersCap} passen kennis toe in betekenisvolle situaties, krijgen gerichte feedback en leren steeds meer zelfstandig.'),
  'Opleidingsopdracht':g('Waartoe wordt dit onderwijsprogramma aangeboden?','Beschrijf de specifieke opdracht en bijdrage aan ontwikkeling, vervolgonderwijs, samenleving of beroepspraktijk. Gebruik de bestaande missie van de instelling als uitgangspunt.','Deelnemers bouwen kennis, vaardigheden en zelfstandigheid op om verantwoord te handelen in een herkenbare vakcontext.'),
- 'Organisatiedoel':g('Wat is de opdracht of het bestaansdoel van de organisatie?','Het organisatiedoel vormt de kern van een missie. Voeg een bestaande bron toe of beschrijf het doel zelf.','Toegankelijk onderwijs bieden en deelnemers voorbereiden op hun volgende stap.')
+ 'Organisatiedoel':g('Wat is de opdracht of het bestaansdoel van de organisatie?','Het organisatiedoel vormt de kern van een missie. Voeg een bestaande bron toe waaruit het organisatiedoel kan worden afgeleid.','Toegankelijk onderwijs bieden en deelnemers voorbereiden op hun volgende stap.')
 };
 const fields={
  po:{learners:'leerlingen',course:'thema',profile:'Een officieel leergebiedkader',structure:'Groep 5: thema A en lessen B; groep 6: thema C.',situation:'Een alledaags probleem oplossen met eerder geleerde begrippen.',endLevel:'Leerlingen passen de geleerde strategie zelfstandig toe.',years:'Groep 5 tot en met 8.',year:'Groep 5.',load:'Vier lessen van 45 minuten.',time:'45 minuten',schedule:'Vier weken, twee lessen per week.',assessment:'Een individuele praktische opdracht',level:'Begrijpen 40%, toepassen 60%.',relation:'Leerlijndoel OD1 draagt bij aan LaD1.'},

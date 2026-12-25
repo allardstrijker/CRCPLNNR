@@ -1,14 +1,14 @@
-import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=22';
-import {requirementGuidance} from './requirements.js?v=22';
-import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=22';
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=22';
-import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=22';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=22';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=22';
-import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=22';
-import {productGuidance} from './guidance.js?v=22';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=22';
-import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=22';
+import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=23';
+import {requirementGuidance} from './requirements.js?v=23';
+import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=23';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=23';
+import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=23';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=23';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=23';
+import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=23';
+import {productGuidance} from './guidance.js?v=23';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=23';
+import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=23';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -243,25 +243,25 @@ function discoveryPreview(entry){
 function sourceCard(entry,buttons){
  return el('details',{class:'source-card compact-source','data-source-ref':entry.ref},el('summary',{},entry.title),el('div',{class:'source-detail'},
   entry.productLabel?p('Bestaande producten: '+entry.productLabel,'helper'):null,entry.importedFrom?p('Overgenomen uit '+entry.importedFrom.projectName+' ('+entry.importedFrom.projectYear+')','helper'):null,entry.url?el('p',{},sourceLink(entry.url)||entry.url):null,statusBlock(entry),
-  entry.note?p(entry.note,'helper'):null,
-  entry.content?el('details',{class:'source-preview'},el('summary',{},'Aangeleverde inhoud'),formattedResult(entry.content)):null,
+  entry.note?el('details',{class:'source-preview'},el('summary',{},'Eerdere brontoelichting'),p(entry.note,'helper')):null,
+  entry.content?el('details',{class:'source-preview'},el('summary',{},'Opgeslagen broninhoud'),formattedResult(entry.content)):null,
   onlineContentAvailable(entry)?el('details',{class:'source-preview','data-online-preview':''},el('summary',{},entry.online.method==='direct'?'Opgehaalde brontekst':'Online bronnotities'),formattedResult(entry.online.notes)):null,
   discoveryPreview(entry),actions(buttons)));
 }
-function openSourceDraft(item,source=null,role=null,ownAnswer=false,resume=null){
+function openSourceDraft(item,source=null,role=null,resume=null){
  const roles=source?getSourceRoles(active,phase,item.id,'source:'+source.id):[];
  if(role&&!roles.includes(role))roles.push(role);
  const group=role?productDependencies(phase,item).find(g=>g.key===role):null;
- const defaultProduct=ownAnswer?null:group?.ids.length===1?group.ids[0]:item.id==='landelijk-opleidingsprofiel'?item.id:null;
+ const defaultProduct=group?.ids.length===1?group.ids[0]:item.id==='landelijk-opleidingsprofiel'?item.id:null;
  const defaultLocation=productLocation(defaultProduct);
  const defaultCourse=defaultLocation&&courseScoped(defaultLocation.phase)?active.activeCourseId:null;
- sourceDraft={...(source?{...source,phase:source.phase||phase}:{id:null,productId:defaultProduct,productCourseId:defaultCourse,title:ownAnswer?'Eigen toelichting: '+requirementName(role,active.sector):'',url:'',note:ownAnswer?'Informatie van de gebruiker; geen externe publicatie.':'',content:'',phase,autoRead:true,online:null}),itemId:item.id,roles,ownAnswer,role,resume};
+ sourceDraft={...(source?{...source,phase:source.phase||phase}:{id:null,productId:defaultProduct,productCourseId:defaultCourse,title:'',url:'',note:'',content:'',phase,autoRead:true,online:null}),itemId:item.id,roles,role,resume};
  sourceDraft.productLinks=source?sourceProducts(active,source).map(t=>({productId:t.id,productCourseId:t.courseId})):defaultProduct&&(!defaultLocation||!courseScoped(defaultLocation.phase)||defaultCourse)?[{productId:defaultProduct,productCourseId:defaultCourse}]:[];
  // Canonical list is edited independently of the legacy alias fields.
  delete sourceDraft.productId;delete sourceDraft.productCourseId;
  legacyDraft=null;
  opened.set(active.id+':'+phaseKey(active,phase)+':product:'+item.id,true);
- render();document.getElementById(ownAnswer?'source-content':'source-product')?.focus({preventScroll:true});document.getElementById('source-form')?.scrollIntoView({block:'nearest'});
+ render();document.getElementById('source-title')?.focus({preventScroll:true});document.getElementById('source-form')?.scrollIntoView({block:'nearest'});
 }
 function sourceForm(item){
  const editing=Boolean(sourceDraft.id),d=sourceDraft;
@@ -301,9 +301,7 @@ function sourceForm(item){
  refreshProductCourse();renderLinks();
  const productLinksPanel=el('section',{class:'source-product-links'},h(4,'Producten in deze bron'),p('Koppel alle producten die dit document daadwerkelijk bevat. Je kunt meerdere producten koppelen of de bron algemeen laten.','helper'),linksView,productField.box,courseField.box,actions(addLink));
  const url=field('URL (optioneel)','source-url',{type:'url',placeholder:'https://voorbeeld.nl/document.pdf',oninput:e=>{d.url=e.target.value;refreshStatus();}});
- const note=field('Toelichting (optioneel)','source-note',{tag:'textarea',rows:3,placeholder:'Bijv. Geldt voor cohort 2027',oninput:e=>{d.note=e.target.value;refreshStatus();}});
- const content=field(d.ownAnswer?'Antwoord':'Inhoud (optioneel)','source-content',{tag:'textarea',required:!!d.ownAnswer,rows:5,placeholder:d.ownAnswer?'Beschrijf de relevante informatie in je eigen woorden.':'Plak de relevante bronpassage, aantekeningen of Markdown.',oninput:e=>{d.content=e.target.value;refreshStatus();}});
- for(const [f,k] of [[title,'title'],[url,'url'],[note,'note'],[content,'content']])f.control.value=d[k]||'';
+ for(const [f,k] of [[title,'title'],[url,'url']])f.control.value=d[k]||'';
  const status=el('div',{class:'source-live',role:'status','aria-live':'polite'}),onlineOptions=el('div',{class:'source-online-options'});
  const auto=el('input',{type:'checkbox',id:'source-auto',checked:d.autoRead!==false,onchange:e=>d.autoRead=e.target.checked});
  const submit=el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Toevoegen');
@@ -344,7 +342,7 @@ function sourceForm(item){
     sourceDraft=null;render();revealSource(id);
     notify(stored?'Broninhoud opgeslagen in het projectbestand.':'Broninhoud beschikbaar. Deze wordt opgeslagen in de uitgebreide browseropslag.');
     if(d.resume)generationPreparation(item,d.resume.followup);
-   }else{render();notify(readError||current?.online?.detail||current?.discovery?.message||'Geen passende inhoud opgehaald. Controleer de gevonden links of voeg een bestand of tekst toe.');}
+   }else{render();notify(readError||current?.online?.detail||current?.discovery?.message||'Geen passende inhoud opgehaald. Controleer de gevonden links of voeg een bronbestand of URL toe.');}
   }
  },'secondary');
  const fileInput=el('input',{type:'file',id:'source-file',accept:'.pdf,.txt,.md,.markdown,.csv,.html,.htm,.xml,application/pdf,text/plain',onchange:()=>refreshStatus()});
@@ -373,19 +371,19 @@ function sourceForm(item){
   status.replaceChildren(...[link?el('p',{},link):null,reading?p('Bron wordt online gezocht en ingelezen…','helper'):statusBlock(d)].filter(Boolean));
   const saved=onlineRecord(d);if(!reading&&onlineContentAvailable(d))status.append(el('details',{class:'source-preview'},el('summary',{},saved.method==='direct'?'Opgeslagen brontekst':'Opgeslagen bronnotities'),formattedResult(saved.notes)));
   const found=discoveryPreview(d);if(!reading&&found)status.append(found);
-  onlineOptions.hidden=!!d.ownAnswer;auto.disabled=reading;readButton.disabled=scopeMissing||(!valid&&!d.title.trim())||reading||(!valid&&!!d.content?.trim());readButton.textContent=valid?'Online inlezen en opslaan':'Zoek online op titel en sla op';submit.disabled=reading||scopeMissing;fileInput.disabled=reading;fileButton.disabled=scopeMissing||reading||!fileInput.files?.length;for(const f of [title,url,note,content,productField,courseField])f.control.disabled=reading;addLink.disabled=reading||!pendingProduct||(!courseField.box.hidden&&!pendingCourse);for(const button of linksView.querySelectorAll('button'))button.disabled=reading;
+  auto.disabled=reading;readButton.disabled=scopeMissing||(!valid&&!d.title.trim())||reading||(!valid&&!!d.content?.trim());readButton.textContent=valid?'Online inlezen en opslaan':'Zoek online op titel en sla op';submit.disabled=reading||scopeMissing;fileInput.disabled=reading;fileButton.disabled=scopeMissing||reading||!fileInput.files?.length;for(const f of [title,url,productField,courseField])f.control.disabled=reading;addLink.disabled=reading||!pendingProduct||(!courseField.box.hidden&&!pendingCourse);for(const button of linksView.querySelectorAll('button'))button.disabled=reading;
  }
- onlineOptions.append(el('label',{class:'source-auto'},auto,'Automatisch zoeken en inlezen bij genereren'),p('Een titel is voldoende om online te zoeken. De opleiding, het opleidingstype, de productcontext en je toelichting sturen de zoekopdracht. De gevonden links en opgehaalde bronnotities worden opgeslagen in het projectbestand. De online zoekfunctie gebruikt je bestaande API sleutel. Een aparte zoeksleutel is optioneel. Als online zoeken niet lukt, probeert de applicatie openbare publicatiegegevens en sectorportalen. De zoekopdracht en broninhoud kunnen naar externe diensten worden verzonden; gebruik geen vertrouwelijke gegevens. Zoekopdrachten kunnen kosten met zich meebrengen.','helper'),readButton);
+ onlineOptions.append(el('label',{class:'source-auto'},auto,'Automatisch zoeken en inlezen bij genereren'),p('Een titel is voldoende om online te zoeken. De opleiding, het opleidingstype, de productcontext sturen de zoekopdracht. De gevonden links en opgehaalde bronnotities worden opgeslagen in het projectbestand. De online zoekfunctie gebruikt je bestaande API sleutel. Een aparte zoeksleutel is optioneel. Als online zoeken niet lukt, probeert de applicatie openbare publicatiegegevens en sectorportalen. De zoekopdracht en broninhoud kunnen naar externe diensten worden verzonden; gebruik geen vertrouwelijke gegevens. Zoekopdrachten kunnen kosten met zich meebrengen.','helper'),readButton);
  refreshStatus();
  return el('form',{id:'source-form',class:'source-form',onsubmit:e=>{
   e.preventDefault();if(reading)return;
-  if(!d.ownAnswer&&fileInput.files?.length){fileButton.click();return;}
-  if(!d.ownAnswer&&d.autoRead!==false&&(gemini.key||onlineEligible(d.url))&&!fileInput.files?.length&&needsSourceRetrieval(d)&&!onlineRecord(d)&&!discoveryRecord(d)){readButton.click();return;}
+  if(fileInput.files?.length){fileButton.click();return;}
+  if(d.autoRead!==false&&(gemini.key||onlineEligible(d.url))&&!fileInput.files?.length&&needsSourceRetrieval(d)&&!onlineRecord(d)&&!discoveryRecord(d)){readButton.click();return;}
   try{
    const saved=saveSourceForProduct(active,phase,item.id,d,{select:!editing||Boolean(d.roles.length)});
    sourceDraft=null;replaceProject(refreshProducts(saved.project),true);render();notify('Bron opgeslagen voor '+productName(item,active.sector)+'.');if(d.resume)generationPreparation(item,d.resume.followup);
   }catch(err){notify(err.message);}
- }},h(3,d.ownAnswer?'Beantwoord de vraag':editing?'Bron bewerken':'Bron toevoegen'),d.role?el('div',{},p(sourceQuestion(d.role),'helper'),guidanceBlock(d.role)):null,title.box,d.ownAnswer?null:productLinksPanel,d.ownAnswer?null:url.box,d.ownAnswer?null:status,d.ownAnswer?null:onlineOptions,d.ownAnswer?null:el('div',{class:'source-online-options'},el('label',{for:'source-file'},'Bronbestand (optioneel)'),fileInput,p('Kies een pdf of tekstbestand van maximaal 50 MB. De opgeslagen broninhoud kan bij grote documenten begrensd zijn. Voor een pdf worden de bestandsgegevens naar de AI dienst verzonden. Tekstbestanden worden lokaal gelezen.','helper'),fileButton),note.box,content.box,actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
+ }},h(3,editing?'Bron bewerken':'Bron toevoegen'),d.role?el('div',{},p(sourceQuestion(d.role),'helper'),guidanceBlock(d.role)):null,title.box,productLinksPanel,url.box,status,onlineOptions,el('div',{class:'source-online-options'},el('label',{for:'source-file'},'Bronbestand (optioneel)'),fileInput,p('Kies een pdf of tekstbestand van maximaal 50 MB. De opgeslagen broninhoud kan bij grote documenten begrensd zijn. Voor een pdf worden de bestandsgegevens naar de AI dienst verzonden. Tekstbestanden worden lokaal gelezen.','helper'),fileButton),p('De broninhoud wordt uit het bronbestand of de online bron opgehaald en opgeslagen.','helper'),actions(submit,btn('Annuleren',()=>{sourceDraft=null;render();},'secondary')));
 
 }
 function editProductSource(product,item){
@@ -404,7 +402,7 @@ function editProductSource(product,item){
 }
 function legacyForm(){
  const title=field('Titel','legacy-title',{type:'text',required:true,oninput:e=>legacyDraft.title=e.target.value});title.control.value=legacyDraft.title;
- const content=field('Inhoud','legacy-content',{tag:'textarea',rows:8,oninput:e=>legacyDraft.markdown=e.target.value});content.control.value=legacyDraft.markdown;
+ const content=field('Productresultaat','legacy-content',{tag:'textarea',rows:8,oninput:e=>legacyDraft.markdown=e.target.value});content.control.value=legacyDraft.markdown;
  return el('form',{class:'source-form',onsubmit:e=>{e.preventDefault();try{replaceProject(refreshProducts(editLegacyProduct(active,legacyDraft.id,legacyDraft.title,legacyDraft.markdown)),true);legacyDraft=null;render();}catch(err){notify(err.message);}}},
   h(3,'Overgenomen product bewerken'),title.box,content.box,actions(el('button',{class:'btn',type:'submit'},'Opslaan'),btn('Annuleren',()=>{legacyDraft=null;render();},'secondary')));
 }
@@ -436,8 +434,7 @@ function guidanceBlock(key){
 function requirementField(key,id,onChange=null,question=false){
  const value=requirementValue(active,phase,key),guide=requirementGuidance(key,active.sector),label=guide.label;
  const course=courseScoped(phase)?selectedCourse(active):null,courseField=course?{Cursusnaam:'name',Leerjaar:'year',Omvang:'load'}[key]:null;
- const short=['Cursusnaam','Leerjaar','Cohort of geldigheidsjaar','Omvang','Lesduur en locatie','Toetsduur','Aantal lessen'].includes(key);
- const control=field((question?guide.question:label)+(guide.optional?' (optioneel)':''),id,{tag:short?'input':'textarea',type:short?'text':undefined,rows:short?undefined:3,placeholder:'Bijv. '+guide.example,oninput:e=>{
+ const control=field((question?guide.question:label)+(guide.optional?' (optioneel)':''),id,{type:'text',placeholder:'Bijv. '+guide.example,oninput:e=>{
   const current=selectedCourse(active);
   if(courseField==='name'&&!e.target.value.trim())return;
   const updated=courseField&&current?saveCourse(active,{...current,[courseField]:e.target.value},current.id):setRequirement(active,phase,key,e.target.value);
@@ -464,6 +461,7 @@ function openCanonicalResult(id,courseId=null,edit=true){
  editor?.scrollIntoView({block:'center'});if(edit)editor?.focus({preventScroll:true});
 }
 function requirementState(group){
+ if(group.fromLegacy)return 'Eerder vastgelegde informatie beschikbaar';
  if(group.complete)return 'Product beschikbaar';
  if(group.existingProvided)return 'Bestaand product beschikbaar als bron';
  if(group.state==='available')return group.inferred?'Bron gekozen; controleer of de inhoud aansluit':group.members?'Bron beschikbaar; product nog niet uitgewerkt':'Bron beschikbaar';
@@ -471,7 +469,7 @@ function requirementState(group){
  return group.optional?'Optioneel, nog niet beschikbaar':'Nog niet beschikbaar';
 }
 function sourceRequirementRows(item,prep,close=null,resume=null){
- const add=(key,own=false)=>{close?.();openSourceDraft(item,null,key,own,resume);};
+ const add=key=>{close?.();openSourceDraft(item,null,key,resume);};
  return [
   ...prep.products.map(group=>el('div',{class:'prerequisite-row'},
    el('strong',{},group.label+(group.optional?' (optioneel)':'')),
@@ -482,10 +480,11 @@ function sourceRequirementRows(item,prep,close=null,resume=null){
    group.members.map(d=>el('div',{class:'prerequisite-member'},el('span',{},d.title+(d.value?' (beschikbaar)':d.sourceState==='available'?' (bestaande bron beschikbaar)':d.sourceState==='pending'?' (bron wordt ingelezen)':' (ontbreekt)')),btn('Open',()=>{close?.();openCanonicalResult(d.id,d.courseId,false);},'secondary'))),
    group.state!=='available'?btn('Bron voor '+group.label.toLowerCase()+' toevoegen',()=>add(group.key),'secondary'):null)),
   ...prep.sources.map(group=>el('div',{class:'prerequisite-row'},
-   el('strong',{},group.label),p(requirementState(group),'helper'),
-   group.matches.length?p(group.matches.map(s=>s.title).join(', '),'helper'):p(sourceQuestion(group.key),'helper'),
+   el('strong',{},group.label+(group.optional?' (optioneel)':'')),p(requirementState(group),'helper'),
+   group.matches.length?p(group.matches.map(s=>s.title).join(', '),'helper'):null,
+   group.state!=='available'||group.key==='Interdisciplinaire onderdelen'?p(sourceQuestion(group.key),'helper'):null,
    group.state!=='available'?guidanceBlock(group.key):null,
-   group.state==='missing'?actions(btn(['Organisatiedoel','Toekomstbeeld','Opleidingsopdracht','Toekomstbeeld opleiding'].includes(group.key)?'Antwoord geven':'Bron toevoegen',()=>add(group.key,['Organisatiedoel','Toekomstbeeld','Opleidingsopdracht','Toekomstbeeld opleiding'].includes(group.key)),'secondary')):null))
+   group.state==='missing'?actions(btn('Bron toevoegen',()=>add(group.key),'secondary')):null))
  ];
 }
 function productSourceSelector(item,scope){
@@ -498,6 +497,8 @@ function productSourceSelector(item,scope){
   item.id==='opleidingsplan'&&active.sector==='hbo'?el('p',{class:'helper'},'Zoek het toepasselijke landelijke opleidingsprofiel in de ',el('a',{href:'https://www.vereniginghogescholen.nl/profielenbank',target:'_blank',rel:'noopener noreferrer'},'Profielenbank van de Vereniging Hogescholen'),'. Voeg het specifieke profiel toe als bron.'):null,
   p('Voeg een bestaand product toe als bron, of kies de bronnen waarmee je een nieuwe uitwerking wilt maken. Voorwaardelijke producten zijn al geselecteerd.','helper'),
   prep.existingSources.some(s=>s.usability==='available')?p('Bestaand product beschikbaar: '+productName(item,active.sector)+'. Je hoeft dit niet opnieuw te genereren.','source-state source-ok'):prep.existingSources.length?p('Bestaand product geregistreerd: '+productName(item,active.sector)+'. De inhoud moet nog worden aangevuld of opgehaald.','helper'):null,
+  prep.derived.length?p('Inhoudelijke informatie wordt afgeleid uit de gekozen bronnen en producten.','helper'):null,
+  prep.derived.some(i=>i.key==='Interdisciplinaire onderdelen')?p('Welke interdisciplinaire onderdelen zijn afgesproken? Voeg een bron met de gemaakte afspraken toe.','helper'):null,
   overview?el('p',{class:'helper'},'Cursusoverzicht wordt automatisch gebruikt.'):null,
   candidates.length?el('div',{class:'contextual-source-list'},candidates.map((entry,i)=>{
    const source=entry.kind==='Bron'?active.sources.find(s=>'source:'+s.id===entry.ref):null;
@@ -623,8 +624,9 @@ function generationPreparation(item,followup='',{afterRead=false}={}){
   p(item.id==='landelijk-opleidingsprofiel'?'Controleer de bestaande officiële bron voordat je een samenvatting maakt.':'Controleer de informatie en bronnen voordat je dit product genereert.'),
   afterRead?p('Een of meer online bronnen konden niet worden gevonden of ingelezen. Vul de bron aan of ga bewust verder.','notice'):null,
   prep.products.length||prep.sources.length?el('section',{class:'preparation-section'},h(3,'Vereiste bronnen en producten'),sourceRequirementRows(item,prep,close,{followup})):p('Er zijn geen specifieke voorwaardelijke bronnen vereist.','helper'),
+  prep.derived.length?p('Wordt afgeleid uit bronnen en producten: '+prep.derived.map(i=>i.label).join(', ')+'.','helper'):null,
   prep.selected.length?el('section',{class:'preparation-section'},h(3,'Geselecteerde bronnen'),el('ul',{},prep.selected.map(s=>el('li',{},s.title+' · '+(s.usability==='available'?'Inhoud beschikbaar':s.usability==='pending'?'Wordt online gezocht of ingelezen':'Inhoud ontbreekt'))))):null,
-  missingInput.length?el('section',{class:'preparation-section'},h(3,'Beantwoord de vragen'),missingInput.map((input,i)=>requirementField(input.key,'prep-'+item.id+'-'+i,update,true))):null,
+  missingInput.length?el('section',{class:'preparation-section'},h(3,'Praktische gegevens'),missingInput.map((input,i)=>requirementField(input.key,'prep-'+item.id+'-'+i,update,true))):null,
   prep.inputs.some(i=>i.optional&&!i.available)?el('details',{class:'preparation-existing'},el('summary',{},'Optionele informatie'),prep.inputs.filter(i=>i.optional&&!i.available).map((input,i)=>requirementField(input.key,'prep-optional-'+item.id+'-'+i,update,true))):null,
   prep.inputs.some(i=>i.available)?el('details',{class:'preparation-existing'},el('summary',{},'Reeds beschikbare informatie'),prep.inputs.filter(i=>i.available).map((input,i)=>requirementField(input.key,'prep-existing-'+item.id+'-'+i,update,true))):null,
   summary,p('De gekozen informatie en bronnen worden pas na bevestiging naar de AI dienst verzonden. Gebruik geen persoonsgegevens of vertrouwelijke informatie.','helper'),footer].filter(Boolean));
@@ -831,7 +833,7 @@ function phaseProduct(item,scope){
   }
   const prep=productPreparation(active,phase,item.id);
   const nodes=[productSourceSelector(item,scope),
-   prep.inputs.length?disclosure('Informatie voor '+name,scope+':required:'+item.id,prep.inputs.map((input,i)=>requirementField(input.key,'req-'+item.id+'-'+i,null,true)),false,'product-source-disclosure'):null,
+   prep.inputs.length?disclosure('Praktische gegevens voor '+name,scope+':required:'+item.id,prep.inputs.map((input,i)=>requirementField(input.key,'req-'+item.id+'-'+i,null,true)),false,'product-source-disclosure'):null,
    ['cursusverdeling','programma','toetsprogramma'].includes(item.id)&&(active.courses||[]).length?disclosure('Cursusoverzicht '+name,scope+':course-overview:'+item.id,[
     formattedResult(yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme').replace(/^# [^\n]+[\s]+/,'')),
     actions(btn('Overzicht opslaan',()=>downloadMarkdown('Cursusoverzicht '+name,yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme'),'course-overview:'+item.id),'secondary'))

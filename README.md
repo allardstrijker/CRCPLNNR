@@ -117,3 +117,9 @@ Bij het openen van oudere projecten blijven de oorspronkelijke drie documenten o
 Het product Cursusprogramma op opleidingsniveau is een voorstel voor de cursusverdeling. Het vraagt naar interdisciplinaire afspraken. Voor HBO hanteert de prompt de opgegeven nominale studielast (60 EC per jaar), 5 tot 30 EC per cursus, circa één subonderwerp per 5 EC en de voorgestelde ZelCom opbouw. Ieder cursusblok bevat code, titel, leerjaar, periode, EC, subonderwerpen, strategische thema's, opleidingsdoelen, ZelCom, interdisciplinaire onderdelen en toetsmoment.
 
 Na beoordeling kan een opgeslagen HBO voorstel in een lege cursuslijst worden overgenomen. Controle van unieke codes, vereiste velden en sluitende EC totalen vindt lokaal plaats. Een bestaande cursuslijst wordt nooit automatisch overschreven. De nieuwe metadata wordt ook opgenomen in het jaarplan en in latere prompts. Het bestaande cursusgebonden product heeft ter onderscheiding de naam Cursusplanning. Voor andere sectoren wordt geen HBO studielast of ZelCom afgedwongen.
+
+## Brongestuurd werken en gedeelde kleurstelling (0.19.0)
+
+CRCPLNNR gebruikt dezelfde rode banner, oranje accentlijn, rode hoofdknoppen en warme neutrale kleuren als Prompts en Nieuws. De mobiele indeling blijft behouden.
+
+Bij bronnen zijn de handmatige tekstvelden voor toelichting en inhoud verwijderd. De gebruiker voegt een titel, URL en/of bronbestand toe en koppelt de bron zo nodig aan meerdere producten. Ingelezen inhoud en eerder opgeslagen toelichtingen blijven behouden en worden gebruikt in de prompt. Alleen praktische, concrete projectgegevens kunnen nog afzonderlijk worden ingevuld; inhoudelijke vragen worden afgeleid uit de gekozen bronnen, opgeslagen producten en eerdere gegevens. Brongebonden afspraken en feiten worden niet verzonnen. Productresultaten en vervolgprompts blijven bewerkbaar.

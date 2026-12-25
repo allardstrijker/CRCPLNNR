@@ -111,7 +111,11 @@ export function productLocation(id){
  }
  return null;
 }
-export function inputRequirements(item){return item.requirements.filter(key=>!Object.hasOwn(productRequirements,key)&&!sourceRequirements.has(key));}
+const contextRequirements=item=>item.requirements.filter(key=>!Object.hasOwn(productRequirements,key)&&!sourceRequirements.has(key));
+export const manualRequirementKeys=new Set(['Cursusnaam','Leerjaar','Leerjaren','Omvang','Lesduur en locatie','Toetsduur','Aantal lessen','Beschikbare tijd','Groepsgrootte','Tijd','Cohort of geldigheidsjaar']);
+export const evidenceRequirementKeys=new Set(['Interdisciplinaire onderdelen','Toetsbeleid','Lokale afspraken','Lokale regels','Herkansingsafspraken','Uitvoeringsafspraken','Feedback','Geanonimiseerde beginsituatie','Geanonimiseerde voortgang','Evaluatiegegevens','Bevindingen','Toepasselijk kwaliteitskader','Bestaande ontwerpstructuur']);
+export function inputRequirements(item){return contextRequirements(item).filter(key=>manualRequirementKeys.has(key));}
+export function derivedInputRequirements(item){return contextRequirements(item).filter(key=>!manualRequirementKeys.has(key));}
 export function productDependencies(phase,item){
  const current=phases.findIndex(p=>p.id===phase);
  return item.requirements.flatMap(key=>{

@@ -16,7 +16,7 @@ test('concrete product selection presents common and specific requirements only 
  assert.ok(!result.general.includes('Cursusdoelen'));
  assert.ok(!result.general.includes('Toetsvorm'));
  assert.ok(result.products.find(p=>p.id==='toetsplan').dependencies.some(d=>d.ids.includes('cursusdoelen')));
- assert.ok(result.products.find(p=>p.id==='toetsmatrijs').specific.includes('Niveau en weging'));
+ assert.ok(!result.products.find(p=>p.id==='toetsmatrijs').specific.includes('Niveau en weging'));
  assert.ok(!result.general.includes('Aantal lessen'));
  assert.equal(new Set(result.general).size,result.general.length);
 });

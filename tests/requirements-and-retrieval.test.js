@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalog,sectors,inputRequirements,sourceRequirements,productRequirements} from '../catalog.js';
+import {catalog,sectors,inputRequirements,derivedInputRequirements,sourceRequirements,productRequirements} from '../catalog.js';
 import {requirementGuidance} from '../requirements.js';
 import {createProject,productPreparation,setRequirement,saveSourceForProduct,updateSourceOnline,savePhaseProduct,validateProject} from '../model.js';
 import {buildProductPrompt} from '../prompts.js';
@@ -11,7 +11,7 @@ import {newestSnapshot} from '../project-storage.js';
 
 test('all requirements have concrete persistent guidance and a sector-appropriate example',()=>{
  for(const sector of Object.keys(sectors)){
-  const keys=new Set([...Object.values(catalog).flatMap(items=>items.flatMap(inputRequirements)),...sourceRequirements,...Object.keys(productRequirements)]);
+  const keys=new Set([...Object.values(catalog).flatMap(items=>items.flatMap(inputRequirements)),...Object.values(catalog).flatMap(items=>items.flatMap(derivedInputRequirements)),...sourceRequirements,...Object.keys(productRequirements)]);
   for(const key of keys){
    const guide=requirementGuidance(key,sector);
    for(const prop of ['question','explanation','example'])assert.ok(guide[prop]?.trim().length>5,sector+' '+key+' '+prop);
@@ -28,7 +28,7 @@ test('existing curriculum structure is optional and provided content remains ava
  let p=createProject('hbo','Studie','2026',{type:'bachelor'});
  p=savePhaseProduct(p,'landelijk','landelijke-doelen','LaD1: doeltekst.');
  let prep=productPreparation(p,'opleiding','dekking-landelijk');
- assert.equal(prep.inputs.find(i=>i.key==='Bestaande ontwerpstructuur').optional,true);
+ assert.equal(prep.derived.find(i=>i.key==='Bestaande ontwerpstructuur').optional,true);
  assert.ok(!prep.missing.some(i=>i.key==='Bestaande ontwerpstructuur'));
  p=setRequirement(p,'opleiding','Bestaande ontwerpstructuur','Leerjaar 1: cursus A.');
  const prompt=buildProductPrompt(p,'opleiding','dekking-landelijk').prompt;
