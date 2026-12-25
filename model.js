@@ -1,8 +1,9 @@
-import {optionalInformation} from './requirements.js?v=23';
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=23';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=23';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=23';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, derivedInputRequirements, evidenceRequirementKeys, productDependencies, requiredProductIds} from './catalog.js?v=23';
+import {groupCourses} from './course-view.js?v=25';
+import {optionalInformation} from './requirements.js?v=25';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=25';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=25';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=25';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, derivedInputRequirements, evidenceRequirementKeys, productDependencies, requiredProductIds} from './catalog.js?v=25';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -225,13 +226,23 @@ export function selectCourse(project,id){return {...project,activeCourseId:(proj
 export function courseOverview(project){
  return [...(project.courses||[])].sort((a,b)=>a.year.localeCompare(b.year,'nl',{numeric:true})||a.period.localeCompare(b.period,'nl',{numeric:true})||a.code.localeCompare(b.code,'nl',{numeric:true})).map(c=>({...c,producten:project.products.filter(p=>p.courseId===c.id&&clean(p.result)).map(p=>({id:p.catalogId,titel:p.title,inhoud:p.result}))}));
 }
-export function yearPlanMarkdown(project,kind='year'){
- const label=sectors[project.sector]?.course||'Cursus',escapeCell=v=>String(v||'').replace(/\|/g,'\\|').replace(/\r?\n/g,'; ');
+export function courseRecordMarkdown(project,course,kind='year'){
+ const label=sectors[project.sector]?.course||'Cursus';
  const cols=[['Leerjaar','year'],['Periode','period'],['Code','code'],[label,'name'],['Oorspronkelijke code','originalCode'],['Omvang','load'],['Doelcodes','goals'],['Toetsmoment','assessment'],['Subonderwerpen','subtopics'],['Strategische thema’s','themes'],['ZelCom','zelcom'],['Interdisciplinaire onderdelen','interdisciplinary']];
- const title=kind==='assessment'?'Cursusoverzicht toetsprogramma':kind==='programme'?'Cursusoverzicht opleidingsprogramma':'Jaarplanning';
  const filtered=kind==='assessment'?cols.filter(([,k])=>k!=='load'):kind==='programme'?cols.filter(([,k])=>k!=='assessment'):cols;
- const rows=courseOverview(project).map(c=>filtered.map(([,key])=>escapeCell(c[key])).join(' | '));
- return markdownToProse('# '+title+'\n\n| '+filtered.map(([label])=>label).join(' | ')+' |\n| '+filtered.map(()=>'---').join(' | ')+' |\n'+rows.map(r=>'| '+r+' |').join('\n')+'\n');
+ return filtered.map(([key,field])=>'**'+key+':** '+(String(course[field]||'').trim()||'Niet ingevuld')).join('\n\n');
+}
+export function yearPlanMarkdown(project,kind='year'){
+ const title=kind==='assessment'?'Cursusoverzicht toetsprogramma':kind==='programme'?'Cursusoverzicht opleidingsprogramma':'Jaarplanning';
+ const lines=['# '+title];
+ for(const year of groupCourses(courseOverview(project))){
+  lines.push('## '+year.label);
+  for(const period of year.periods){
+   lines.push('### '+period.label);
+   for(const course of period.courses)lines.push('#### '+course.code+' '+course.name,courseRecordMarkdown(project,course,kind));
+  }
+ }
+ return lines.join('\n\n')+'\n';
 }
 // Move existing single-course records into a distinct course without dropping content.
 export function migrateCourseScopes(project){

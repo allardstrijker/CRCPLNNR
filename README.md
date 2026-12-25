@@ -127,3 +127,9 @@ Bij bronnen zijn de handmatige tekstvelden voor toelichting en inhoud verwijderd
 ## Banner (0.19.1)
 
 De banner gebruikt de oorspronkelijke achtergrondfoto foto31.webp uit DGAI2026, dezelfde donkere transparante kleurlaag, afbeeldingsuitsnede, oranje onderrand en responsieve titeltypografie. De CRCPLNNR titel, ondertitel en de bedieningsknoppen blijven behouden. De foto is lokaal opgenomen in de publicatie.
+
+## Inklapbare productweergave (0.20.0)
+
+Het jaaroverzicht, cursusprogramma en cursusoverzichten bij opleidingsproducten gebruiken dezelfde hiërarchie: leerjaar, kwartiel of andere vastgelegde periode, cursus. Semesters en perioden over meerdere kwartielen blijven één groep; onbekende perioden worden niet verzonnen en cursussen worden niet dubbel opgenomen. De cursuskeuzelijst is op dezelfde manier gegroepeerd.
+
+Opgeslagen en gegenereerde producten tonen herkenbare cursusblokken in deze hiërarchie; overige Markdown koppen worden afzonderlijke inklapbare secties. De oorspronkelijke inhoud, onderbouwing en referenties blijven behouden. De secties starten dicht; Alles uitklappen en Alles inklappen werken per overzicht en per productenlijst. De jaarplanning kan ook als hiërarchisch Markdown document worden opgeslagen.

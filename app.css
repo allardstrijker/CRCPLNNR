@@ -326,3 +326,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 /* Gedeelde kleurstelling van Prompts en Nieuws. */
 .product-shell{border-top:3px solid #d32b10}
 
+
+/* Opvouwbare productresultaten en cursusoverzichten. */
+.phase-product-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0 12px}
+.phase-product-heading h2{font-size:1.13rem;margin:0}
+.fold-overview{min-width:0;margin:12px 0}
+.fold-overview>.actions{margin:0 0 10px}
+.fold-tree{display:grid;gap:8px;min-width:0}
+.fold-node{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.fold-node>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;min-height:44px;font-weight:700;cursor:pointer;overflow-wrap:anywhere;line-height:1.35}
+.fold-node>summary::-webkit-details-marker{display:none}
+.fold-node>summary>span:first-child{min-width:0}
+.fold-node>summary:hover,.fold-node[open]>summary{background:var(--soft);border-radius:8px}
+.fold-node[open]>summary{border-bottom:1px solid var(--line);border-radius:8px 8px 0 0}
+.fold-node[open]>summary>.toggle-text::after{content:"Sluit"}
+.fold-body{display:grid;gap:8px;padding:12px;min-width:0}
+.fold-year>summary{border-left:3px solid #d32b10}
+.fold-period>summary{font-size:.96rem}
+.fold-course>summary{font-size:.93rem;font-weight:650}
+.fold-body>.formatted-result{min-width:0;margin:0}
+@media(max-width:760px){.fold-node>summary{padding:10px;font-size:.92rem}.fold-body{padding:8px;gap:6px}.fold-tree{gap:7px}.phase-product-heading .btn{min-height:44px}}

@@ -1,14 +1,15 @@
-import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=23';
-import {requirementGuidance} from './requirements.js?v=23';
-import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=23';
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=23';
-import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=23';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=23';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=23';
-import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=23';
-import {productGuidance} from './guidance.js?v=23';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=23';
-import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=23';
+import {groupCourses,markdownTree,resultSections} from './course-view.js?v=25';
+import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=25';
+import {requirementGuidance} from './requirements.js?v=25';
+import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=25';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=25';
+import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=25';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=25';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=25';
+import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=25';
+import {productGuidance} from './guidance.js?v=25';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=25';
+import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,courseRecordMarkdown,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=25';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -62,7 +63,7 @@ function replaceProject(project,show=false){active=project;projects=projects.map
 function updateStoredProject(project){if(active?.id===project.id)return replaceProject(project);projects=projects.map(x=>x.id===project.id?project:x);return store();}
 const projectNeedsDetails=project=>needsDetails(project)||(requiresProgramme(project.sector)&&!programmeDetails(project.sector,project.programme));
 const projectDraft=project=>({sector:project.sector,name:project.name,year:project.year,programmeType:project.programme?.type||'',programmeCredits:project.programme?.type==='master'?project.programme.credits:60});
-function openProject(project){sourceDraft=null;legacyDraft=null;courseDraft=null;active=project;phase='landelijk';if(projectNeedsDetails(project)){draft=projectDraft(project);screen='edit';}else{screen='workspace';replaceProject(refreshProducts({...active,activePhase:'landelijk'}));}render(true);}
+function openProject(project){opened.clear();sourceDraft=null;legacyDraft=null;courseDraft=null;active=project;phase='landelijk';if(projectNeedsDetails(project)){draft=projectDraft(project);screen='edit';}else{screen='workspace';replaceProject(refreshProducts({...active,activePhase:'landelijk'}));}render(true);}
 function goHome(){sourceDraft=null;legacyDraft=null;courseDraft=null;active=null;screen='home';draft=null;store();render(true);}
 function download(content,name,type){
  const url=URL.createObjectURL(new Blob([content],{type})),a=el('a',{href:url,download:name});
@@ -186,7 +187,7 @@ function detailForm(){
  form.append(el('div',{class:'form-actions'},btn('Terug',cancel,'secondary'),s?el('button',{class:'btn',type:'submit'},editing?'Opslaan':'Start project'):null));
  root.append(form);return root;
 }
-function setPhase(id){phase=id;sourceDraft=null;legacyDraft=null;courseDraft=null;replaceProject({...active,activePhase:id});render(true);}
+function setPhase(id){opened.clear();phase=id;sourceDraft=null;legacyDraft=null;courseDraft=null;replaceProject({...active,activePhase:id});render(true);}
 function nextPhase(id){
  const dialog=el('dialog',{class:'gemini-dialog','aria-labelledby':'next-save-title'},h(2,'Project opslaan?'),p('Wil je vóór de volgende fase het projectbestand opslaan? Je gegevens worden ook automatisch bewaard in deze browser.'),sourceDraft||legacyDraft||courseDraft?p('Je hebt nog een niet opgeslagen bewerking. Kies Annuleren om deze eerst op te slaan.','notice'):null,actions(
   btn('Projectbestand opslaan en verder',()=>{dialog.close();downloadProject();setPhase(id);}),
@@ -453,6 +454,7 @@ function openCanonicalResult(id,courseId=null,edit=true){
  const location=productLocation(id);if(!location)return;
  if(courseId)replaceProject(selectCourse(active,courseId));
  const target=location.phase,scope=active.id+':'+phaseKey(active,target);
+ if(target!==phase||courseId)opened.clear();
  sourceDraft=null;legacyDraft=null;phase=target;
  opened.set(scope+':product:'+id,true);
  if(edit){opened.set(scope+':saved:'+id,true);opened.set(scope+':resultedit:'+id,true);}
@@ -574,9 +576,58 @@ function formattedResult(markdown,id){
  const view=el('div',{class:'formatted-result',id});
  updateFormatted(view,markdown);return view;
 }
+function foldNode(title,content,kind='section'){
+ return el('details',{class:'fold-node fold-'+kind,'data-fold':''},el('summary',{},el('span',{},title),el('span',{class:'toggle-text','aria-hidden':'true'})),el('div',{class:'fold-body'},content));
+}
+function foldTree(nodes,label){
+ const content=el('div',{class:'fold-tree'},nodes);
+ const toggle=btn('Alles uitklappen',()=>{
+  const all=[...content.querySelectorAll('details[data-fold]')];
+  const open=all.some(d=>!d.open);
+  for(const d of all)d.open=open;
+  update();
+ },'secondary');
+ toggle.setAttribute('aria-label','Alles uitklappen: '+label);
+ function update(){
+  const all=[...content.querySelectorAll('details[data-fold]')],expanded=all.length>0&&all.every(d=>d.open);
+  toggle.textContent=expanded?'Alles inklappen':'Alles uitklappen';
+  toggle.setAttribute('aria-label',toggle.textContent+': '+label);
+ }
+ content.addEventListener('toggle',update,true);
+ return el('div',{class:'fold-overview'},actions(toggle),content);
+}
+function courseGroups(groups,renderCourse){
+ return groups.map(year=>foldNode(year.label+' ('+year.periods.reduce((n,period)=>n+period.courses.length,0)+')',
+  year.periods.map(period=>foldNode(period.label+' ('+period.courses.length+')',period.courses.map(renderCourse),'period')),'year'));
+}
+function resultNodes(sections,registered){
+ return sections.flatMap(section=>{
+  if(section.type==='courses')return courseGroups(section.groups,course=>foldNode(course.code+' '+course.name,[
+   course.node.body.some(line=>line.trim())?formattedResult(course.node.body.join('\n')):null,
+   resultNodes(resultSections(course.node,registered,{year:course.year,period:course.period}),registered)
+  ],'course'));
+  return foldNode(section.title.replace(/\*\*/g,''),[
+   section.body.trim()?formattedResult(section.body):null,
+   resultNodes(section.children,registered)
+  ]);
+ });
+}
+function productResult(markdown,id,title){
+ const view=el('div',{class:'formatted-result product-result',id,'data-result-title':title});
+ updateFormatted(view,markdown);return view;
+}
 function updateFormatted(view,markdown){
- if(String(markdown||'').trim())view.innerHTML=markdownToHtml(markdownToProse(markdown));
- else view.replaceChildren(p('Nog geen resultaat.','helper'));
+ if(!String(markdown||'').trim()){view.replaceChildren(p('Nog geen resultaat.','helper'));return;}
+ if(!view.dataset.resultTitle){view.innerHTML=markdownToHtml(markdownToProse(markdown));return;}
+ const tree=markdownTree(markdownToProse(markdown)),registered=active?.courses||[];
+ const root=!tree.body.some(line=>line.trim())&&tree.children.length===1&&tree.children[0].title.toLowerCase()===view.dataset.resultTitle.toLowerCase()?tree.children[0]:tree;
+ const nodes=[root.body.some(line=>line.trim())?foldNode('Producttekst',formattedResult(root.body.join('\n'))):null,...resultNodes(resultSections(root,registered),registered)].filter(Boolean);
+ view.replaceChildren(nodes.length?foldTree(nodes,view.dataset.resultTitle):p('Nog geen resultaat.','helper'));
+}
+function registeredCourseTree(courses,kind='year',controls=null){
+ return foldTree(courseGroups(groupCourses(courses),course=>foldNode(course.code+' '+course.name+(course.load?' · '+course.load:''),[
+  formattedResult(courseRecordMarkdown(active,course,kind)),controls?.(course)
+ ],'course')),'cursusoverzicht');
 }
 function syncPromptPreviews(){
  if(screen!=='workspace'||!active)return;
@@ -727,7 +778,7 @@ function draftResultPanel(item,scope){
  const generated=generatedDrafts.get(key),job=generationJobs.get(key);
  if(!generated)return null;
  const existing=getPhaseProduct(active,phase,item.id)?.result||'';
- const view=formattedResult(generated.text,'generated-view-'+item.id);
+ const view=productResult(generated.text,'generated-view-'+item.id,name);
  return el('section',{class:'generated-product'},h(3,item.id==='landelijk-opleidingsprofiel'?'Samenvatting '+name:'Gegenereerd '+name),view,
   editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=markdownToProse(value),scope+':draftedit:'+item.id),
   warningBox('Waarschuwingen '+name,[...generated.warnings,...(generated.partial?['De uitvoerlimiet is bereikt. Controleer of het product volledig is.']:[])]),
@@ -765,7 +816,7 @@ function savedResultPanel(item,scope){
  const name=productName(item,active.sector);
  const stored=getPhaseProduct(active,phase,item.id);
  const existingSources=productPreparation(active,phase,item.id).existingSources.filter(s=>s.usability==='available');
- const view=formattedResult(stored?.result||'','result-view-'+item.id);
+ const view=productResult(stored?.result||'','result-view-'+item.id,name);
  const showEditor=!!stored?.result?.trim()||!existingSources.length||opened.get(scope+':resultedit:'+item.id)===true;
  const courseNumber=selectedCourse(active)?.code.slice(1)||'1';
  const codes={'landelijke-doelen':'LaD1, LaD2','opleidingsplan':'O1, SO1.1, OD1','cursusdoelen':'CD'+courseNumber+'.1, CD'+courseNumber+'.2','lesdoelen':'LD'+courseNumber+'.1, LD'+courseNumber+'.2','persoonlijke-doelen':'PD1, PD2'};
@@ -834,10 +885,10 @@ function phaseProduct(item,scope){
   const prep=productPreparation(active,phase,item.id);
   const nodes=[productSourceSelector(item,scope),
    prep.inputs.length?disclosure('Praktische gegevens voor '+name,scope+':required:'+item.id,prep.inputs.map((input,i)=>requirementField(input.key,'req-'+item.id+'-'+i,null,true)),false,'product-source-disclosure'):null,
-   ['cursusverdeling','programma','toetsprogramma'].includes(item.id)&&(active.courses||[]).length?disclosure('Cursusoverzicht '+name,scope+':course-overview:'+item.id,[
-    formattedResult(yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme').replace(/^# [^\n]+[\s]+/,'')),
-    actions(btn('Overzicht opslaan',()=>downloadMarkdown('Cursusoverzicht '+name,yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme'),'course-overview:'+item.id),'secondary'))
-   ],true):null,
+   ['cursusverdeling','programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen','dekking-landelijk'].includes(item.id)&&(active.courses||[]).length?disclosure('Cursusoverzicht '+name,scope+':course-overview:'+item.id,[
+    registeredCourseTree(courseOverview(active),item.id==='toetsprogramma'?'assessment':item.id==='programma'?'programme':'year'),
+    actions(btn('Overzicht opslaan',()=>downloadMarkdown('Cursusoverzicht '+name,yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':item.id==='programma'?'programme':'year'),'course-overview:'+item.id),'secondary'))
+   ],false):null,
    promptPanel(item,scope),draftResultPanel(item,scope),disclosure('Resultaat '+name,scope+':saved:'+item.id,savedResultPanel(item,scope),false,'product-source-disclosure'),followupPanel(item,scope)];
   body.append(...nodes.filter(Boolean));
  }
@@ -854,7 +905,7 @@ function courseForm(){
  const fields=[
   ['Naam '+label.toLowerCase(),'name','Bijv. Inleiding in het vakgebied',true],
   ['Leerjaar','year','Bijv. 1'],
-  ['Periode','period','Bijv. Semester 1 of kwartaal 2'],
+  ['Periode','period','Bijv. Kwartiel 2 of Semester 1'],
   ['Omvang','load',['hbo','wo'].includes(active.sector)?'Bijv. 5 EC':'Bijv. 40 uur'],
   ['Toetsmoment','assessment','Bijv. Einde van kwartaal 2'],
   [requirementName('Opleidingsdoelen',active.sector)+' (codes)','goals','Bijv. OD1, OD3'],
@@ -870,7 +921,7 @@ function courseForm(){
 }
 function courseManager(){
  const label=sectors[active.sector].course,plural=label==='Thema'?'Thema’s':label==='Vak'?'Vakken':label==='Module'?'Modules':'Cursussen',courses=courseOverview(active),chosen=selectedCourse(active);
- const choose=el('select',{id:'course-select',onchange:e=>{courseDraft=null;sourceDraft=null;legacyDraft=null;replaceProject(selectCourse(active,e.target.value));render();}},el('option',{value:''},'Kies '+label.toLowerCase()),courses.map(c=>el('option',{value:c.id},c.code+' · '+c.name+(c.year?' · Leerjaar '+c.year:''))));
+ const choose=el('select',{id:'course-select',onchange:e=>{courseDraft=null;sourceDraft=null;legacyDraft=null;opened.clear();opened.set(active.id+':course-manager:'+phase,true);replaceProject(selectCourse(active,e.target.value));render();}},el('option',{value:''},'Kies '+label.toLowerCase()),groupCourses(courses).flatMap(year=>year.periods.map(period=>el('optgroup',{label:year.label+' · '+period.label},period.courses.map(c=>el('option',{value:c.id},c.code+' · '+c.name))))));
  choose.value=chosen?.id||'';
  const openForm=(c=null)=>{courseDraft=c?{...c}:{name:'',year:'',period:'',load:'',assessment:'',goals:'',originalCode:''};opened.set(active.id+':course-manager:'+phase,true);render();$('course-name')?.focus();};
  const editButtons=actions(btn(label+' toevoegen',()=>openForm()),chosen?btn(label+' bewerken',()=>openForm(chosen),'secondary'):null);
@@ -880,18 +931,30 @@ function courseManager(){
    p('Plak zonder kopregel. Kolomvolgorde: naam, leerjaar, periode, omvang, toetsmoment, opleidingsdoelcodes, oorspronkelijke code. Alleen de naam is verplicht.','helper'),
    bulk.box,el('button',{class:'btn',type:'submit'},'Toevoegen')));
 
- return disclosure(phase==='opleiding'?plural+' en jaarplanning':label+' kiezen',active.id+':course-manager:'+phase,[
+ return disclosure(phase==='opleiding'?plural+' en jaarplanning':label+' kiezen'+(chosen?' · '+chosen.code+' '+chosen.name:''),active.id+':course-manager:'+phase,[
   p('Elke '+label.toLowerCase()+' heeft een vaste code en eigen producten. De gegevens worden hergebruikt in de programma’s en jaarplanning.','helper'),
   courses.length?el('div',{class:'field'},el('label',{for:'course-select'},label),choose):null,
   editButtons,courseDraft?courseForm():null,phase==='opleiding'?bulkForm:null,
-  phase==='opleiding'&&courses.length?el('section',{},h(3,'Jaarplanning'),formattedResult(yearPlanMarkdown(active).replace(/^# Jaarplanning[\s]+/,'')),actions(btn('Jaarplanning opslaan',()=>downloadMarkdown('Jaarplanning',yearPlanMarkdown(active),'year-plan'),'secondary'))):null,
+  phase==='opleiding'&&courses.length?el('section',{},h(3,'Jaarplanning'),registeredCourseTree(courses,'year',c=>actions(btn(label+' bewerken',()=>openForm(c),'secondary'))),actions(btn('Jaarplanning opslaan',()=>downloadMarkdown('Jaarplanning',yearPlanMarkdown(active),'year-plan'),'secondary'))):null,
   phase==='opleiding'&&courses.length?p('Alle '+plural.toLowerCase()+' staan automatisch in de prompt voor het '+productName(catalog.opleiding.find(p=>p.id==='programma'),active.sector).toLowerCase()+' en '+productName(catalog.opleiding.find(p=>p.id==='toetsprogramma'),active.sector).toLowerCase()+'.','helper'):null
- ],true);
+ ],false);
 }
 function futureContent(){
  const options=catalog[phase]||[],scope=active.id+':'+phaseKey(active,phase);
+ const list=el('div',{class:'phase-product-list'},options.map(item=>phaseProduct(item,scope)));
+ const toggle=btn('Alles uitklappen',()=>{
+  const buttons=[...list.querySelectorAll('.product-open')],open=buttons.some(b=>b.getAttribute('aria-expanded')!=='true');
+  for(const button of buttons)if((button.getAttribute('aria-expanded')==='true')!==open)button.click();
+  update();
+ },'secondary');
+ function update(){
+  const buttons=[...list.querySelectorAll('.product-open')],expanded=buttons.length>0&&buttons.every(b=>b.getAttribute('aria-expanded')==='true');
+  toggle.textContent=expanded?'Alles inklappen':'Alles uitklappen';
+  toggle.setAttribute('aria-label',toggle.textContent+': producten');
+ }
+ list.addEventListener('click',()=>update());update();
  return [(phase==='opleiding'||courseScoped(phase))?courseManager():null,
-  el('section',{class:'phase-products'},h(2,'Producten'),options.map(item=>phaseProduct(item,scope)))];
+  el('section',{class:'phase-products'},el('div',{class:'phase-product-heading'},h(2,'Producten'),options.length?toggle:null),list)];
 }
 
 function phaseNavigation(index,position){
