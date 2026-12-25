@@ -123,3 +123,7 @@ Na beoordeling kan een opgeslagen HBO voorstel in een lege cursuslijst worden ov
 CRCPLNNR gebruikt dezelfde rode banner, oranje accentlijn, rode hoofdknoppen en warme neutrale kleuren als Prompts en Nieuws. De mobiele indeling blijft behouden.
 
 Bij bronnen zijn de handmatige tekstvelden voor toelichting en inhoud verwijderd. De gebruiker voegt een titel, URL en/of bronbestand toe en koppelt de bron zo nodig aan meerdere producten. Ingelezen inhoud en eerder opgeslagen toelichtingen blijven behouden en worden gebruikt in de prompt. Alleen praktische, concrete projectgegevens kunnen nog afzonderlijk worden ingevuld; inhoudelijke vragen worden afgeleid uit de gekozen bronnen, opgeslagen producten en eerdere gegevens. Brongebonden afspraken en feiten worden niet verzonnen. Productresultaten en vervolgprompts blijven bewerkbaar.
+
+## Banner (0.19.1)
+
+De banner gebruikt de oorspronkelijke achtergrondfoto foto31.webp uit DGAI2026, dezelfde donkere transparante kleurlaag, afbeeldingsuitsnede, oranje onderrand en responsieve titeltypografie. De CRCPLNNR titel, ondertitel en de bedieningsknoppen blijven behouden. De foto is lokaal opgenomen in de publicatie.
