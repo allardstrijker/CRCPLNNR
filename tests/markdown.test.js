@@ -27,7 +27,7 @@ test('tables become paragraphs preserving fields, row order, codes, URLs, extra 
 test('saved and generated products and year plan use prose',()=>{
  const table='| Code | Doel |\n| --- | --- |\n| OD1 | Ontwerpdoel |';
  let project=createProject('hbo','Studie',2026);
- project=savePhaseProduct(project,'opleiding','opleidingsdoelen',table);
+ project=savePhaseProduct(project,'opleiding','opleidingsplan',table);
  assert.match(project.products[0].result,/\*\*Code:\*\* OD1/);
  assert.doesNotMatch(project.products[0].markdown,/\| ---/);
  const legacy={...project,products:[{...project.products[0],result:table,markdown:table}]};

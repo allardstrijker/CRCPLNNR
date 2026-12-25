@@ -1,4 +1,4 @@
-import {onlineEligible,safeSourceUrl,retrievalResult,interactionRetrievalResult} from './sources.js?v=21';
+import {onlineEligible,safeSourceUrl,retrievalResult,interactionRetrievalResult} from './sources.js?v=22';
 // A personal key is never part of a project, prompt, source file, or export.
 export const KEY_STORAGE='crcplnnr.gemini.key.v1';
 export const MODEL_STORAGE='crcplnnr.gemini.model.v1';

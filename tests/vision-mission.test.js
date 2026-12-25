@@ -40,7 +40,7 @@ test('existing institution outcomes stay independent and are reused as available
  p=savePhaseProduct(p,'opleiding','missie-opleiding','Opleidingsmissie uniek');
  assert.equal(productAvailable(p,'opleiding','visie-opleiding'),true);
  assert.equal(getPhaseProduct(p,'instelling','visie').id,originalId);
- for(const id of ['profiel','opleidingsdoelen','programma']){
+ for(const id of ['profiel','opleidingsplan','programma']){
   const prompt=buildProductPrompt(p,'opleiding',id).prompt;
   assert.match(prompt,/Opleidingsvisie uniek/);assert.match(prompt,/Opleidingsmissie uniek/);
  }

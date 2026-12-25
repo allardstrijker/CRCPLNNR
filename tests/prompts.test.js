@@ -5,9 +5,9 @@ import {createProject,setRequirement,saveSource,setProductSources,savePhaseProdu
 import {defaultInstructions,buildProductPrompt,promptProductIds,savePrompt,promptOverride,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from '../prompts.js';
 import {KEY_STORAGE,MODEL_STORAGE,DEFAULT_MODEL,readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini} from '../gemini.js';
 
-test('every one of 57 products has a concrete sector-specific prompt, without illustrative project content',()=>{
+test('every one of 56 products has a concrete sector-specific prompt, without illustrative project content',()=>{
  const list=Object.entries(catalog).flatMap(([phase,products])=>products.map(p=>[phase,p]));
- assert.equal(list.length,57);assert.deepEqual(new Set(promptProductIds),new Set(list.map(([,p])=>p.id)));
+ assert.equal(list.length,56);assert.deepEqual(new Set(promptProductIds),new Set(list.map(([,p])=>p.id)));
  for(const sector of Object.keys(sectors)){
   const project=createProject(sector,'Andere opleiding of vakgebied','2027');
   for(const [phase,item] of list){
@@ -30,7 +30,7 @@ test('prompt uses latest relevant input, inherited requirements and selected sou
  p=setRequirement(p,'cursus','Leerjaar','Jaar 2');
  p=saveSource(p,'start',{title:'Bruikbare bron',content:'BRON-INHOUD',url:'https://example.org/a'});
  p=saveSource(p,'start',{title:'Niet gekozen',content:'NIET-VERZENDEN'});
- p=savePhaseProduct(p,'opleiding','opleidingsdoelen','EERDER-PRODUCT');
+ p=savePhaseProduct(p,'opleiding','opleidingsplan','EERDER-PRODUCT');
  const entries=sourceEntries(p);
  p=setProductSources(p,'cursus','cursusdoelen',[entries.find(x=>x.title==='Bruikbare bron').ref,entries.find(x=>x.kind==='Product').ref]);
  const result=buildProductPrompt(p,'cursus','cursusdoelen');

@@ -1,8 +1,8 @@
-import {optionalInformation} from './requirements.js?v=21';
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=21';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=21';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=21';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=21';
+import {optionalInformation} from './requirements.js?v=22';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=22';
+import {normalizeMarkdown,markdownToProse} from './markdown.js?v=22';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=22';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, productDependencies, requiredProductIds} from './catalog.js?v=22';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -67,11 +67,61 @@ export function migrateMovedProducts(project){
  if(history.length)context.movedProductHistory=[...(Array.isArray(context.movedProductHistory)?context.movedProductHistory:[]),...history];
  return changed?{...project,context,planned,products}:project;
 }
+// Keep former separate product documents and all original references as editable
+// legacy products. Only a complete set can seed a combined plan automatically.
+const formerPlanIds=['onderwerpen','subonderwerpen','opleidingsdoelen'];
+export function migrateEducationPlan(project){
+ const old=(project.products||[]).filter(p=>p.phase==='opleiding'&&formerPlanIds.includes(p.catalogId));
+ const context={...project.context},planned={...project.planned},scope='opleiding:opleidingsplan';
+ const refs=new Set(context.productSources?.[scope]||[]);
+ const history=[];
+ let changed=old.length>0;
+ const sourceLinks=(Array.isArray(project.sources)?project.sources:[]).map(source=>{
+  const original=rawSourceLinks(source),removed=original.filter(l=>formerPlanIds.includes(l?.productId));
+  if(!removed.length)return source;
+  changed=true;refs.add('source:'+source.id);
+  const links=original.filter(l=>!formerPlanIds.includes(l?.productId));
+  return {...source,legacyProductLinks:[...(source.legacyProductLinks||[]),...removed],productLinks:links,productId:links[0]?.productId||null,productCourseId:links[0]?.productCourseId||null};
+ });
+ for(const field of ['productSources','productSourceRoles','productPrompts','productFollowups','productWarnings']){
+  const values={...context[field]};
+  for(const id of formerPlanIds){
+   const key='opleiding:'+id;
+   if(!Object.hasOwn(values,key))continue;
+   const value=values[key];changed=true;delete values[key];
+   history.push({field,key,value});
+   if(field==='productSources')for(const ref of value||[])refs.add(ref);
+  }
+  if(context[field])context[field]=values;
+ }
+ if(Array.isArray(planned.opleiding)&&planned.opleiding.some(id=>formerPlanIds.includes(id))){
+  changed=true;planned.opleiding=[...new Set(planned.opleiding.map(id=>formerPlanIds.includes(id)?'opleidingsplan':id))];
+ }
+ for(const p of old)if(clean(p.result)||clean(p.markdown))refs.add('product:'+p.id);
+ if(!changed)return project;
+ context.productSources={...context.productSources,[scope]:[...refs]};
+ if(history.length)context.educationPlanHistory=[...(context.educationPlanHistory||[]),...history];
+ const products=(project.products||[]).map(p=>{
+  if(!old.includes(p))return p;
+  const {catalogId,...copy}=p;
+  return {...copy,type:'legacy',legacyCatalogId:catalogId,title:'Eerder '+p.title};
+ });
+ let next={...project,context,planned,products,sources:sourceLinks};
+ if(!getPhaseProduct(next,'opleiding','opleidingsplan')&&formerPlanIds.every(id=>old.some(p=>p.catalogId===id&&clean(p.result)))){
+  const title=productName(productLocation('opleidingsplan').item,project.sector);
+  const result='# '+title+'\n\n'+formerPlanIds.map(id=>{
+   const product=old.find(p=>p.catalogId===id&&clean(p.result));
+   return '## '+product.title+'\n\n'+product.result.replace(/^#{1,5} /gm,match=>'#'+match);
+  }).join('\n\n');
+  next=savePhaseProduct(next,'opleiding','opleidingsplan',result);
+ }
+ return next;
+}
 export function validateProject(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Dit projectbestand bevat geen geldig CRCPLNNR project.');
  if(raw.schemaVersion===1) return migrateLegacy(raw);
  if(raw.schemaVersion!==2||typeof raw.id!=='string'||!raw.id||!Array.isArray(raw.products))throw Error('Dit projectbestandsformaat wordt niet ondersteund.');
- raw=migrateMovedProducts(raw);
+ raw=migrateEducationPlan(migrateMovedProducts(raw));
  // Incomplete migrated projects may be completed on opening.
  if(!raw.legacy)validateDetails(raw.sector,raw.name,raw.year);
  else if(!clean(raw.name))throw Error('Projectnaam ontbreekt.');
@@ -82,7 +132,7 @@ export function validateProject(raw){
   if(!c||typeof c.id!=='string'||!c.id||courseIds.has(c.id)||typeof c.code!=='string'||!/^C[1-9]\d*$/.test(c.code)||courseCodes.has(c.code)||!clean(c.name))throw Error('Een cursus heeft ongeldige of dubbele gegevens.');
   courseIds.add(c.id);courseCodes.add(c.code);
  }
- const cleanCourses=courses.map(c=>({...c,year:clean(c.year),period:clean(c.period),load:clean(c.load),assessment:clean(c.assessment),goals:clean(c.goals),originalCode:clean(c.originalCode)}));
+ const cleanCourses=courses.map(c=>({...c,year:clean(c.year),period:clean(c.period),load:clean(c.load),assessment:clean(c.assessment),goals:clean(c.goals),originalCode:clean(c.originalCode),subtopics:clean(c.subtopics),themes:clean(c.themes),zelcom:clean(c.zelcom),interdisciplinary:clean(c.interdisciplinary)}));
  if(raw.planned&&typeof raw.planned==='object')for(const [id,items] of Object.entries(raw.planned)){if(validPhases.includes(id.split(':')[0])&&Array.isArray(items))planned[id]=items.filter(x=>catalog[id.split(':')[0]]?.some(p=>p.id===x));}
  return migrateProductInputs({...raw,programme:programmeDetails(raw.sector,raw.programme),courses:cleanCourses,activeCourseId:courseIds.has(raw.activeCourseId)?raw.activeCourseId:null,planned,activePhase:validPhases.includes(raw.activePhase)?raw.activePhase:'landelijk',context:raw.context&&typeof raw.context==='object'?raw.context:{},sources:Array.isArray(raw.sources)?raw.sources.filter(s=>s&&typeof s.id==='string'&&typeof s.title==='string'):[],goals:Array.isArray(raw.goals)?raw.goals:[],relationships:Array.isArray(raw.relationships)?raw.relationships:[]});
 }
@@ -119,7 +169,7 @@ export function saveCourse(project,data,id=null){
  const name=clean(data.name);if(!name)throw Error('Vul de naam in.');
  const courses=project.courses||[],old=courses.find(c=>c.id===id);
  const nextCode=Math.max(0,...courses.map(c=>Number(/^C(\d+)$/.exec(c.code)?.[1])||0))+1;
- const course={id:old?.id||uid(),code:old?.code||'C'+nextCode,name,year:clean(data.year),period:clean(data.period),load:clean(data.load),assessment:clean(data.assessment),goals:clean(data.goals),originalCode:clean(data.originalCode)};
+ const course={id:old?.id||uid(),code:old?.code||'C'+nextCode,name,year:clean(data.year),period:clean(data.period),load:clean(data.load),assessment:clean(data.assessment),goals:clean(data.goals),originalCode:clean(data.originalCode),subtopics:clean(data.subtopics??old?.subtopics),themes:clean(data.themes??old?.themes),zelcom:clean(data.zelcom??old?.zelcom),interdisciplinary:clean(data.interdisciplinary??old?.interdisciplinary)};
  return {...project,courses:old?courses.map(c=>c.id===id?course:c):[...courses,course],activeCourseId:course.id,updatedAt:now()};
 }
 export function addCourses(project,text){
@@ -133,13 +183,51 @@ export function addCourses(project,text){
  }
  return next;
 }
+// The proposal is read from the saved Markdown, never applied automatically.
+export function readCourseProposal(project,text){
+ const programme=programmeDetails(project.sector,project.programme);
+ if(project.sector!=='hbo'||!programme)throw Error('Kies eerst het HBO opleidingstype en de totale studielast.');
+ const lines=String(text||'').split(/\r?\n/),rows=[],seen=new Set();
+ const fields={'leerjaar':'year','periode':'period','ec':'load','subonderwerpen':'subtopics','strategische thema’s':'themes',"strategische thema's":'themes','opleidingsdoelen':'goals','zelcom':'zelcom','interdisciplinaire onderdelen':'interdisciplinary','toetsmoment':'assessment'};
+ let current=null;
+ for(const line of lines){
+  const heading=line.match(/^###\s+(C[1-9]\d*)[.:]?\s+(.+?)\s*$/);
+  if(heading){
+   if(seen.has(heading[1]))throw Error('Dubbele cursuscode '+heading[1]+'.');
+   seen.add(heading[1]);current={code:heading[1],name:heading[2].replace(/\*\*/g,'')};rows.push(current);continue;
+  }
+  if(/^#{1,2}\s/.test(line)){current=null;continue;}
+  if(!current)continue;
+  const field=line.trim().replace(/\*\*/g,'').match(/^([^:]+):\s*(.+)$/);
+  if(field&&fields[field[1].toLowerCase()])current[fields[field[1].toLowerCase()]]=field[2].trim();
+ }
+ if(!rows.length)throw Error('Geen cursusblokken gevonden. Gebruik het format met een kop zoals ### C1 Cursustitel en de afzonderlijke labels.');
+ const totals={};
+ for(const c of rows){
+  const ec=Number(String(c.load||'').replace(/\s*EC$/i,'').replace(',','.')),year=Number(c.year);
+  if(!Number.isFinite(ec)||ec<5||ec>30||!Number.isInteger(year)||year<1||year>Math.ceil(programme.nominalYears)||!c.period||!c.subtopics||!c.themes||!c.goals||!c.zelcom||!c.interdisciplinary||!c.assessment)throw Error('Controleer de verplichte velden, het leerjaar en de omvang van 5 tot 30 EC bij '+c.code+'.');
+  totals[year]=(totals[year]||0)+ec;c.load=ec+' EC';c.year=String(year);
+ }
+ for(let y=1;y<=Math.ceil(programme.nominalYears);y++){
+  const expected=Math.min(60,programme.credits-60*(y-1));
+  if(Math.abs((totals[y]||0)-expected)>1e-8)throw Error('Leerjaar '+y+' telt '+(totals[y]||0)+' EC; verwacht '+expected+' EC. Pas het voorstel aan.');
+ }
+ return rows.sort((a,b)=>Number(a.code.slice(1))-Number(b.code.slice(1)));
+}
+export function adoptCourseProposal(project,text){
+ const rows=readCourseProposal(project,text),existing=project.courses||[];
+ // Avoid overwriting saved courses or accidentally creating two course lists.
+ if(existing.length)throw Error('Er zijn al cursussen geregistreerd. Bewerk of voeg cursussen handmatig toe; bestaande cursussen worden niet vervangen.');
+ const courses=rows.map(({code,...data})=>({...data,id:uid(),code,originalCode:''}));
+ return {...project,courses,activeCourseId:courses[0]?.id||null,updatedAt:now()};
+}
 export function selectCourse(project,id){return {...project,activeCourseId:(project.courses||[]).some(c=>c.id===id)?id:null,updatedAt:now()};}
 export function courseOverview(project){
  return [...(project.courses||[])].sort((a,b)=>a.year.localeCompare(b.year,'nl',{numeric:true})||a.period.localeCompare(b.period,'nl',{numeric:true})||a.code.localeCompare(b.code,'nl',{numeric:true})).map(c=>({...c,producten:project.products.filter(p=>p.courseId===c.id&&clean(p.result)).map(p=>({id:p.catalogId,titel:p.title,inhoud:p.result}))}));
 }
 export function yearPlanMarkdown(project,kind='year'){
  const label=sectors[project.sector]?.course||'Cursus',escapeCell=v=>String(v||'').replace(/\|/g,'\\|').replace(/\r?\n/g,'; ');
- const cols=[['Leerjaar','year'],['Periode','period'],['Code','code'],[label,'name'],['Oorspronkelijke code','originalCode'],['Omvang','load'],['Doelcodes','goals'],['Toetsmoment','assessment']];
+ const cols=[['Leerjaar','year'],['Periode','period'],['Code','code'],[label,'name'],['Oorspronkelijke code','originalCode'],['Omvang','load'],['Doelcodes','goals'],['Toetsmoment','assessment'],['Subonderwerpen','subtopics'],['Strategische thema’s','themes'],['ZelCom','zelcom'],['Interdisciplinaire onderdelen','interdisciplinary']];
  const title=kind==='assessment'?'Cursusoverzicht toetsprogramma':kind==='programme'?'Cursusoverzicht opleidingsprogramma':'Jaarplanning';
  const filtered=kind==='assessment'?cols.filter(([,k])=>k!=='load'):kind==='programme'?cols.filter(([,k])=>k!=='assessment'):cols;
  const rows=courseOverview(project).map(c=>filtered.map(([,key])=>escapeCell(c[key])).join(' | '));
@@ -419,7 +507,7 @@ export function productPreparation(project,phase,id,{afterRead=false}={}){
   const complete=group.mode==='any'?members.some(d=>d.value):members.length>0&&members.every(d=>d.value);
   const states=members.map(d=>d.value?'available':d.sourceState);
   const typedState=group.mode==='any'?(states.includes('available')?'available':states.includes('pending')?'pending':'missing'):(states.length&&states.every(s=>s==='available')?'available':states.length&&!states.includes('missing')?'pending':'missing');
-  const candidate=complete?{matches:[],inferred:false}:candidateMatches(group.key);
+  const candidate=complete?{matches:[],inferred:false}:group.key==='Landelijk opleidingsprofiel'?{matches:selected.filter(s=>s.roles.includes(group.key)),inferred:false}:candidateMatches(group.key);
   const typed=members.flatMap(d=>d.existingSources);
   const matches=unique([...typed,...candidate.matches]);
   const fallback=sourceState(candidate.matches.filter(s=>!members.some(d=>sourceRepresents(project,s,d.id,d.courseId))));
@@ -533,6 +621,7 @@ export function migrateProductInputs(project){
    legacy.push(record);
    if(dependency?.ids.length===1){
     const id=dependency.ids[0];
+    if(id==='opleidingsplan'&&key!=='Opleidingsplan')continue;
     if(!groups.has(id))groups.set(id,[]);
     groups.get(id).push(record);
    }
@@ -559,6 +648,7 @@ export function migrateProductInputs(project){
   const singleUrl=safeSourceUrl(r.value.trim()),isUrl=Boolean(singleUrl)&&!/[\s]/.test(r.value.trim());
   next=saveSource(next,r.phase,{title,url:isUrl?singleUrl:'',content:isUrl?'':r.value,note:'Eerdere invoer; controleer en gebruik als bron. Bestaande productresultaten zijn niet gewijzigd.',autoRead:false});
   const ref='source:'+next.sources.at(-1).id;
+  if(productRequirements[r.key]?.ids.includes('opleidingsplan'))next=chooseProductSource(next,'opleiding','opleidingsplan',ref,true);
   if(sourceRequirements.has(r.key))for(const item of catalog[r.phase]||[]){
    if(!item.requirements.includes(r.key))continue;
    next=assignSourceRole(next,r.phase,item.id,ref,r.key);

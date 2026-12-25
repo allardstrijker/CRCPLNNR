@@ -482,6 +482,18 @@
           },
           "originalCode": {
             "type": "string"
+          },
+          "subtopics": {
+            "type": "string"
+          },
+          "themes": {
+            "type": "string"
+          },
+          "zelcom": {
+            "type": "string"
+          },
+          "interdisciplinary": {
+            "type": "string"
           }
         }
       }

@@ -28,7 +28,7 @@ test('product requirements use the same canonical result in every phase',()=>{
  p=setRequirement(p,'cursus','Opleidingsdoelen','Doel B');
  assert.equal(requirementValue(p,'cursus','Opleidingsdoelen').value,'Doel B');
  assert.equal(requirementValue(p,'opleiding','Opleidingsdoelen').value,'Doel B');
- assert.equal(p.products.filter(x=>x.catalogId==='opleidingsdoelen').length,1);
+ assert.equal(p.products.filter(x=>x.catalogId==='opleidingsplan').length,1);
 });
 test('concrete Markdown exports contain product only; project information and results are retained',()=>{
  let p=createProject('hbo','Voorbeeld',2027);
@@ -45,7 +45,7 @@ test('concrete Markdown exports contain product only; project information and re
 });
 test('earlier concrete products provide reusable source text',()=>{
  let p=createProject('hbo','Voorbeeld',2027);
- p=savePhaseProduct(p,'opleiding','opleidingsdoelen','De student analyseert een casus.');
+ p=savePhaseProduct(p,'opleiding','opleidingsplan','De student analyseert een casus.');
  assert.equal(requirementValue(p,'cursus','Opleidingsdoelen').value,'De student analyseert een casus.');
 });
 
@@ -82,17 +82,17 @@ test('source created in a later phase can be edited without losing references',(
 });
 test('generated or manual product results become selectable sources, excluding future results and cycles',()=>{
  let p=createProject('hbo','IB',2026);
- p=savePhaseProduct(p,'opleiding','opleidingsdoelen','Doel A');
+ p=savePhaseProduct(p,'opleiding','opleidingsplan','Doel A');
  p=savePhaseProduct(p,'cursus','toetsplan','Toetsplan A');
  p=savePhaseProduct(p,'cursus','toetsmatrijs','Toetsmatrijs A');
- const goals=p.products.find(x=>x.catalogId==='opleidingsdoelen'),plan=p.products.find(x=>x.catalogId==='toetsplan'),matrix=p.products.find(x=>x.catalogId==='toetsmatrijs');
+ const goals=p.products.find(x=>x.catalogId==='opleidingsplan'),plan=p.products.find(x=>x.catalogId==='toetsplan'),matrix=p.products.find(x=>x.catalogId==='toetsmatrijs');
  assert.ok(sourceEntries(p).some(x=>x.ref==='product:'+goals.id));
- assert.ok(!availableProductSources(p,'opleiding','opleidingsdoelen').some(x=>x.ref==='product:'+plan.id));
+ assert.ok(!availableProductSources(p,'opleiding','opleidingsplan').some(x=>x.ref==='product:'+plan.id));
  assert.ok(!availableProductSources(p,'cursus','toetsplan').some(x=>x.ref==='product:'+plan.id));
  p=setProductSources(p,'cursus','toetsplan',['product:'+goals.id,'product:'+matrix.id]);
  assert.ok(!availableProductSources(p,'cursus','toetsmatrijs').some(x=>x.ref==='product:'+plan.id));
  p=refreshPhaseProducts(p);assert.doesNotMatch(p.products.find(x=>x.id===plan.id).markdown,/Toetsmatrijs A/);assert.match(sourceMarkdown(p),/Toetsmatrijs A/);
- p=refreshPhaseProducts(savePhaseProduct(p,'opleiding','opleidingsdoelen','Doel B'));
+ p=refreshPhaseProducts(savePhaseProduct(p,'opleiding','opleidingsplan','Doel B'));
  assert.doesNotMatch(p.products.find(x=>x.id===plan.id).markdown,/Doel B/);
  assert.match(sourceMarkdown(p),/Doel B/);
  const restored=validateProject(JSON.parse(JSON.stringify(p)));assert.deepEqual(getProductSources(restored,'cursus','toetsplan'),['product:'+goals.id,'product:'+matrix.id]);

@@ -34,7 +34,7 @@ test('programme data is saved once, exported, and editable without losing produc
 });
 test('prompts reuse programme metadata and omit redundant questions',()=>{
  const p=createProject('hbo','Voorbeeldopleiding',2027,{type:'ad'});
- for(const [phase,id] of [['supra','internationale-kaders'],['opleiding','profiel'],['opleiding','opleidingsdoelen'],['opleiding','programma'],['opleiding','toetsprogramma']]){
+ for(const [phase,id] of [['supra','internationale-kaders'],['opleiding','profiel'],['opleiding','opleidingsplan'],['opleiding','programma'],['opleiding','toetsprogramma']]){
   const prep=productPreparation(p,phase,id);
   assert.ok(!prep.inputs.some(i=>['Doelgroep en niveau','Beoogd eindniveau'].includes(i.key)));
   const {data,prompt}=buildProductPrompt(p,phase,id);

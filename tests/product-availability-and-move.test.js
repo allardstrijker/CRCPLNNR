@@ -42,7 +42,7 @@ test('coverage matrix is offered only at education level and automatically reuse
  assert.equal(catalog.opleiding.filter(p=>p.id===id).length,1);
  let p=make();
  p=savePhaseProduct(p,'landelijk','landelijke-doelen','LaD1: Landelijk doel');
- p=savePhaseProduct(p,'opleiding','opleidingsdoelen','OD1: Lokaal doel bij LaD1.');
+ p=savePhaseProduct(p,'opleiding','opleidingsplan','OD1: Lokaal doel bij LaD1.');
  p=savePhaseProduct(p,'opleiding','programma','Programma met alle relevante onderdelen.');
  const prep=productPreparation(p,'opleiding',id);
  assert.ok(prep.products.some(g=>g.key==='Opleidingsdoelen indien beschikbaar'&&g.optional&&g.complete));

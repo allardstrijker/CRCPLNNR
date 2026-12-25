@@ -33,13 +33,13 @@ test('strategy and themes use current vision and mission once, even alongside ex
 });
 test('manual or generated saved product can feed later phases without being selected as a source',()=>{
  let p=createProject('vo','Biologie','2027');
- p=savePhaseProduct(p,'opleiding','opleidingsdoelen','UNIEK-VAKDOEL');
+ p=savePhaseProduct(p,'opleiding','opleidingsplan','UNIEK-VAKDOEL');
  const snapshot=buildProductPrompt(p,'cursus','cursusdoelen');
- assert.equal(snapshot.data.gebruikteProducten[0].titel,'Vakdoelen');
+ assert.equal(snapshot.data.gebruikteProducten[0].titel,'Vakwerkplan');
  assert.equal(snapshot.data.gebruikteProducten[0].inhoud,'UNIEK-VAKDOEL');
  assert.equal(snapshot.sourceCount,0);
  assert.ok(!snapshot.missing.includes('Vakdoelen'));
- assert.deepEqual(productDependencies('cursus',catalog.cursus.find(i=>i.id==='cursusdoelen')).map(d=>d.ids),[['opleidingsdoelen']]);
+ assert.deepEqual(productDependencies('cursus',catalog.cursus.find(i=>i.id==='cursusdoelen')).map(d=>d.ids),[['opleidingsplan']]);
 });
 test('legacy inputs migrate losslessly without overwriting results or guessing ambiguous content',()=>{
  let p=createProject('hbo','IB','2027');

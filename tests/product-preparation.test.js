@@ -35,8 +35,8 @@ test('pending source requires another decision after unsuccessful retrieval',()=
 });
 test('a linked source can provide prerequisite information without creating a canonical product',()=>{
  let p=saveSource(make(),'opleiding',{title:'Beoogde doelen',content:'Informatie van gebruiker'});
- const ref=sourceRef(p);p=assignSourceRole(p,'opleiding','programma',ref,'Opleidingsdoelen');
- assert.equal(canonicalProduct(p,'opleidingsdoelen'),null);
+ const ref=sourceRef(p);p=assignSourceRole(p,'opleiding','programma',ref,'Opleidingsplan');
+ assert.equal(canonicalProduct(p,'opleidingsplan'),null);
  const prep=productPreparation(p,'opleiding','programma');
  assert.equal(prep.products[0].complete,false);
  assert.equal(prep.products[0].state,'available');
@@ -44,7 +44,7 @@ test('a linked source can provide prerequisite information without creating a ca
  assert.equal(payload.productvereisten[0].productIngevuld,false);
  assert.deepEqual(payload.productvereisten[0].bronAlternatieven,['Beoogde doelen']);
  assert.equal(payload.gebruikteProducten.length,0);
- p=savePhaseProduct(p,'opleiding','opleidingsdoelen','Vastgelegd doel');
+ p=savePhaseProduct(p,'opleiding','opleidingsplan','Vastgelegd doel');
  assert.equal(productPreparation(p,'opleiding','programma').products[0].complete,true);
 });
 test('questions retain the course and phase context, and source assignments remain course-scoped',()=>{
@@ -66,7 +66,7 @@ test('questions retain the course and phase context, and source assignments rema
  assert.deepEqual(getSourceRoles(p,'cursus','cursusdoelen',ref),[]);
 });
 test('any and optional prerequisites are not incorrectly required',()=>{
- let p=make();p=savePhaseProduct(p,'opleiding','opleidingsdoelen','Doel');
+ let p=make();p=savePhaseProduct(p,'opleiding','opleidingsplan','Doel');
  let prep=productPreparation(p,'les','lesdoelen');
  assert.equal(prep.products[0].complete,true);
  assert.ok(!prep.missing.some(x=>x.type==='product'));

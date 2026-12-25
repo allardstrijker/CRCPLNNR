@@ -1,14 +1,14 @@
-import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=21';
-import {requirementGuidance} from './requirements.js?v=21';
-import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=21';
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=21';
-import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=21';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=21';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=21';
-import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=21';
-import {productGuidance} from './guidance.js?v=21';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=21';
-import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=21';
+import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=22';
+import {requirementGuidance} from './requirements.js?v=22';
+import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=22';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=22';
+import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=22';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=22';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=22';
+import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=22';
+import {productGuidance} from './guidance.js?v=22';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=22';
+import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=22';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -492,9 +492,10 @@ function productSourceSelector(item,scope){
  const prep=productPreparation(active,phase,item.id),refs=new Set(prep.selected.map(s=>s.ref));
  const existingRefs=new Set(prep.existingSources.map(s=>s.ref));
  const candidates=[...prep.available].sort((a,b)=>Number(existingRefs.has(b.ref))-Number(existingRefs.has(a.ref)));
- const overview=['programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen','dekking-landelijk'].includes(item.id)&&(active.courses||[]).length;
+ const overview=['cursusverdeling','programma','toetsprogramma','ontwikkelopdracht','dossier','leerlijnen','dekking-landelijk'].includes(item.id)&&(active.courses||[]).length;
  const selector=el('section',{class:'visible-sources','data-product-source-picker':item.id,id:'sources-'+item.id},
   h(4,'Bronnen voor '+productName(item,active.sector)),
+  item.id==='opleidingsplan'&&active.sector==='hbo'?el('p',{class:'helper'},'Zoek het toepasselijke landelijke opleidingsprofiel in de ',el('a',{href:'https://www.vereniginghogescholen.nl/profielenbank',target:'_blank',rel:'noopener noreferrer'},'Profielenbank van de Vereniging Hogescholen'),'. Voeg het specifieke profiel toe als bron.'):null,
   p('Voeg een bestaand product toe als bron, of kies de bronnen waarmee je een nieuwe uitwerking wilt maken. Voorwaardelijke producten zijn al geselecteerd.','helper'),
   prep.existingSources.some(s=>s.usability==='available')?p('Bestaand product beschikbaar: '+productName(item,active.sector)+'. Je hoeft dit niet opnieuw te genereren.','source-state source-ok'):prep.existingSources.length?p('Bestaand product geregistreerd: '+productName(item,active.sector)+'. De inhoud moet nog worden aangevuld of opgehaald.','helper'):null,
   overview?el('p',{class:'helper'},'Cursusoverzicht wordt automatisch gebruikt.'):null,
@@ -742,6 +743,22 @@ function draftResultPanel(item,scope){
    !job?btn('Verwerp uitwerking',()=>{generatedDrafts.delete(key);render();},'secondary'):null
   ),p('Neem het product over om het op te slaan en als bron te gebruiken.','helper'));
 }
+function courseProposalPanel(item){
+ if(item.id!=='cursusverdeling'||active.sector!=='hbo')return null;
+ const section=el('section',{class:'source-online-options'},h(4,'Cursussen overnemen'),p('Neem het opgeslagen voorstel pas over nadat je de indeling en EC hebt gecontroleerd. De cursuslijst wordt niet automatisch gewijzigd.','helper'));
+ section.hidden=!getPhaseProduct(active,'opleiding',item.id)?.result?.trim();section.dataset.courseProposal='';
+ section.append(actions(btn('Controleer en neem cursussen over',()=>{
+  try{
+   const stored=getPhaseProduct(active,'opleiding',item.id);
+   if(!stored?.result?.trim())throw Error('Sla eerst het Cursusprogramma op.');
+   const rows=readCourseProposal(active,stored.result);
+   if(active.courses?.length)throw Error('Er zijn al cursussen geregistreerd. Bewerk of voeg de onderdelen handmatig toe in Cursussen en jaarplanning.');
+   if(!window.confirm('Wil je '+rows.length+' voorgestelde cursussen overnemen in de cursuslijst?'))return;
+   replaceProject(refreshProducts(adoptCourseProposal(active,stored.result)),true);render();notify(rows.length+' cursussen overgenomen in de jaarplanning.');
+  }catch(err){notify(err.message);}
+ },'secondary')));
+ return section;
+}
 function savedResultPanel(item,scope){
  const name=productName(item,active.sector);
  const stored=getPhaseProduct(active,phase,item.id);
@@ -749,7 +766,7 @@ function savedResultPanel(item,scope){
  const view=formattedResult(stored?.result||'','result-view-'+item.id);
  const showEditor=!!stored?.result?.trim()||!existingSources.length||opened.get(scope+':resultedit:'+item.id)===true;
  const courseNumber=selectedCourse(active)?.code.slice(1)||'1';
- const codes={'landelijke-doelen':'LaD1, LaD2','onderwerpen':'O1, O2','subonderwerpen':'SO1.1, SO1.2','opleidingsdoelen':'OD1, OD2','cursusdoelen':'CD'+courseNumber+'.1, CD'+courseNumber+'.2','lesdoelen':'LD'+courseNumber+'.1, LD'+courseNumber+'.2','persoonlijke-doelen':'PD1, PD2'};
+ const codes={'landelijke-doelen':'LaD1, LaD2','opleidingsplan':'O1, SO1.1, OD1','cursusdoelen':'CD'+courseNumber+'.1, CD'+courseNumber+'.2','lesdoelen':'LD'+courseNumber+'.1, LD'+courseNumber+'.2','persoonlijke-doelen':'PD1, PD2'};
 
  return el('section',{class:'saved-product'},!stored?.result?.trim()&&existingSources.length?p('Bestaand product beschikbaar onder Bronnen voor '+name+'. Een aparte uitwerking is niet nodig.','helper'):p('Hier staat de opgeslagen uitwerking van '+name.toLowerCase()+'.','helper'),
   !stored?.result?.trim()&&existingSources.length?actions(existingSources.map(s=>btn('Sla op: '+s.title,()=>downloadMarkdown(name+' '+s.title,sourceEntryMarkdown(active,s),s.ref),'secondary'))):null,showEditor&&codes[item.id]?p('Gebruik vaste codes, bijvoorbeeld '+codes[item.id]+'. Houd oorspronkelijke broncodes apart.','helper'):null,showEditor?view:null,
@@ -758,8 +775,10 @@ function savedResultPanel(item,scope){
    const manual=document.querySelector('[data-manual-for="'+item.id+'"]');if(manual)manual.textContent=item.id==='landelijk-opleidingsprofiel'?(value.trim()?'Bewerk samenvatting':'Vul samenvatting zelf in'):(value.trim()?'Bewerk '+name:'Vul '+name+' zelf in');
    const follow=document.querySelector('[data-followup-for="'+item.id+'"]');
    if(follow)follow.hidden=!value.trim()&&!generatedDrafts.has(generationKey(active.id,phase,item.id));
+   if(item.id==='cursusverdeling'){const proposal=document.querySelector('[data-course-proposal]');if(proposal)proposal.hidden=!value.trim();}
   },scope+':resultedit:'+item.id):null,
   warningBox('Waarschuwingen bij '+name,getProductWarnings(active,phase,item.id)),
+  courseProposalPanel(item),
   showEditor?actions(btn('Markdown opslaan',()=>{
    const saved=getPhaseProduct(active,phase,item.id);
    if(!saved?.result?.trim()){notify('Werk eerst '+name+' uit.');return;}
@@ -813,7 +832,7 @@ function phaseProduct(item,scope){
   const prep=productPreparation(active,phase,item.id);
   const nodes=[productSourceSelector(item,scope),
    prep.inputs.length?disclosure('Informatie voor '+name,scope+':required:'+item.id,prep.inputs.map((input,i)=>requirementField(input.key,'req-'+item.id+'-'+i,null,true)),false,'product-source-disclosure'):null,
-   ['programma','toetsprogramma'].includes(item.id)&&(active.courses||[]).length?disclosure('Cursusoverzicht '+name,scope+':course-overview:'+item.id,[
+   ['cursusverdeling','programma','toetsprogramma'].includes(item.id)&&(active.courses||[]).length?disclosure('Cursusoverzicht '+name,scope+':course-overview:'+item.id,[
     formattedResult(yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme').replace(/^# [^\n]+[\s]+/,'')),
     actions(btn('Overzicht opslaan',()=>downloadMarkdown('Cursusoverzicht '+name,yearPlanMarkdown(active,item.id==='toetsprogramma'?'assessment':'programme'),'course-overview:'+item.id),'secondary'))
    ],true):null,
@@ -837,7 +856,11 @@ function courseForm(){
   ['Omvang','load',['hbo','wo'].includes(active.sector)?'Bijv. 5 EC':'Bijv. 40 uur'],
   ['Toetsmoment','assessment','Bijv. Einde van kwartaal 2'],
   [requirementName('Opleidingsdoelen',active.sector)+' (codes)','goals','Bijv. OD1, OD3'],
-  ['Oorspronkelijke code','originalCode','Bijv. de bestaande cursuscode']
+  ['Oorspronkelijke code','originalCode','Bijv. de bestaande cursuscode'],
+  ['Subonderwerpen','subtopics','Bijv. SO1.1, SO2.1'],
+  ['Strategische thema’s','themes','Bijv. duurzaamheid en innovatie'],
+  ...((active.sector==='hbo')?[['ZelCom','zelcom','Bijv. Laag, Midden of Hoog']]:[]),
+  ['Interdisciplinaire onderdelen','interdisciplinary','Bijv. gezamenlijk project']
  ].map(([label,key,placeholder,required])=>field(label,'course-'+key,{type:'text',required:!!required,placeholder,value:d[key]||'',oninput:e=>d[key]=e.target.value}));
  return el('form',{class:'source-form',onsubmit:e=>{
   e.preventDefault();try{replaceProject(refreshProducts(saveCourse(active,d,d.id)),true);courseDraft=null;render();}catch(err){notify(err.message);}

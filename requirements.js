@@ -1,5 +1,5 @@
-import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=21';
-import {productGuidance} from './guidance.js?v=21';
+import {sectors,requirementName,productRequirements,productLocation,productName} from './catalog.js?v=22';
+import {productGuidance} from './guidance.js?v=22';
 const g=(question,explanation,example)=>({question,explanation,example});
 // Illustrative answers, not defaults or descriptions of a particular programme.
 const information={
@@ -50,7 +50,8 @@ const information={
  'Middelen en planning':g('Welke capaciteit, hulpmiddelen en mijlpalen zijn beschikbaar?','Maak de uitvoering haalbaar met concrete middelen, verantwoordelijkheden en momenten.','Twee ontwikkeluren per week; eerste concept in periode 1; evaluatie in periode 2.'),
  'Toepasselijk kwaliteitskader':g('Aan welke kwaliteitscriteria moet het ontwerp voldoen?','Geef het toepasselijke interne of externe beoordelingskader. Voeg de versie als bron toe.','Een vastgesteld kwaliteitskader met criteria voor samenhang, uitvoering en evaluatie.'),
  'Evaluatiegegevens':g('Welke resultaten van evaluaties zijn beschikbaar?','Geef aantoonbare uitkomsten van bijvoorbeeld vragenlijsten, observaties of analyses.','De evaluatie noemt duidelijke instructies, maar onvoldoende oefentijd.'),
- 'Bevindingen':g('Welke verbeterpunten en sterke punten zijn vastgesteld?','Beschrijf conclusies die uit beschikbare evaluatiegegevens volgen.','De doelen zijn helder; de toetscriteria moeten specifieker worden.')
+ 'Bevindingen':g('Welke verbeterpunten en sterke punten zijn vastgesteld?','Beschrijf conclusies die uit beschikbare evaluatiegegevens volgen.','De doelen zijn helder; de toetscriteria moeten specifieker worden.'),
+ 'Interdisciplinaire onderdelen':g('Welke interdisciplinaire onderdelen zijn afgesproken?','Noteer de afgesproken gezamenlijke cursussen, projecten, minoren of leerlijnen, zo mogelijk met omvang en periode. Als er geen afspraken zijn, vermeld dat expliciet.','Bijv. interprofessioneel project van 10 EC in jaar 2, of: geen interdisciplinaire afspraken.')
 };
 const sources={
  'Officieel landelijk profiel':g('Welk officieel document bevat het toepasselijke landelijke profiel of kader?','Dit is een bestaand gezaghebbend product. Voeg de oorspronkelijke publicatie toe, niet een nieuw bedacht profiel.','{profile} van het gekozen programma, met officiële titel en URL.'),

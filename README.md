@@ -107,3 +107,13 @@ Elke bron kan meerdere bestaande producten bevatten, bijvoorbeeld Missie instell
 Bij een nieuw project kun je bronnen en uitgewerkte producten uit lokaal opgeslagen projecten van dezelfde sector overnemen. Inhoud, URL en opgeslagen online bronnotities blijven behouden, inclusief vermelding van het oorspronkelijke project. De kopie is onafhankelijk. Productkoppelingen neem je optioneel over; koppelingen aan specifieke cursussen worden niet meegenomen. Controleer altijd de toepasselijkheid op de nieuwe opleiding en het jaar.
 
 Bij het openen van een project begint de planner op Landelijk. Projectgegevens blijven toegankelijk vanuit de navigatie. De acties voor bestandsexport heten voortaan Opslaan. De browser bepaalt de opslaglocatie.
+
+## Opleidingsplan en Cursusprogramma (0.18.0)
+
+Het Opleidingsplan vervangt de drie afzonderlijke producten Onderwerpen, Subonderwerpen en Opleidingsdoelen. Het werkt vanuit het landelijk opleidingsprofiel, met maximaal vijf onderwerpen en vijf subonderwerpen per onderwerp, aantoonbare doelen, oorspronkelijke doelrelaties en dekkingscontrole. Visie, missie en strategische thema's worden hergebruikt. Voor HBO gelden de Miller uitgangspunten en is de profielenbank van de Vereniging Hogescholen als vindplaats opgenomen.
+
+Bij het openen van oudere projecten blijven de oorspronkelijke drie documenten onder hun oude ID als bewerkbare bronnen beschikbaar. Een complete set wordt bovendien samengevoegd tot een Opleidingsplan; een onvolledige set wordt niet als volledig plan aangemerkt. Oude classificaties en productcontext worden bewaard. De nieuwe prompt blijft leidend.
+
+Het product Cursusprogramma op opleidingsniveau is een voorstel voor de cursusverdeling. Het vraagt naar interdisciplinaire afspraken. Voor HBO hanteert de prompt de opgegeven nominale studielast (60 EC per jaar), 5 tot 30 EC per cursus, circa één subonderwerp per 5 EC en de voorgestelde ZelCom opbouw. Ieder cursusblok bevat code, titel, leerjaar, periode, EC, subonderwerpen, strategische thema's, opleidingsdoelen, ZelCom, interdisciplinaire onderdelen en toetsmoment.
+
+Na beoordeling kan een opgeslagen HBO voorstel in een lege cursuslijst worden overgenomen. Controle van unieke codes, vereiste velden en sluitende EC totalen vindt lokaal plaats. Een bestaande cursuslijst wordt nooit automatisch overschreven. De nieuwe metadata wordt ook opgenomen in het jaarplan en in latere prompts. Het bestaande cursusgebonden product heeft ter onderscheiding de naam Cursusplanning. Voor andere sectoren wordt geen HBO studielast of ZelCom afgedwongen.
