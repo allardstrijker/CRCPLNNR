@@ -133,3 +133,7 @@ De banner gebruikt de oorspronkelijke achtergrondfoto foto31.webp uit DGAI2026, 
 Het jaaroverzicht, cursusprogramma en cursusoverzichten bij opleidingsproducten gebruiken dezelfde hiërarchie: leerjaar, kwartiel of andere vastgelegde periode, cursus. Semesters en perioden over meerdere kwartielen blijven één groep; onbekende perioden worden niet verzonnen en cursussen worden niet dubbel opgenomen. De cursuskeuzelijst is op dezelfde manier gegroepeerd.
 
 Opgeslagen en gegenereerde producten tonen herkenbare cursusblokken in deze hiërarchie; overige Markdown koppen worden afzonderlijke inklapbare secties. De oorspronkelijke inhoud, onderbouwing en referenties blijven behouden. De secties starten dicht; Alles uitklappen en Alles inklappen werken per overzicht en per productenlijst. De jaarplanning kan ook als hiërarchisch Markdown document worden opgeslagen.
+
+## Productsecties (0.21.0)
+
+Elk product heeft dezelfde drie standaard ingeklapte secties: Bronnen voor het product, Prompt voor het product en Uitwerking. In de kop van de prompt staat Prompt uitvoeren, in de kop van de uitwerking staat Bewerken. Deze acties zijn onafhankelijk van het uitklappen van de sectie. De bronnen, volledige prompt, vervolgprompts en eerdere uitwerkingen blijven beschikbaar.
