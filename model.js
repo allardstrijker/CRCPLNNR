@@ -1,9 +1,9 @@
-import {groupCourses} from './course-view.js?v=25';
-import {optionalInformation} from './requirements.js?v=25';
-import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=25';
-import {normalizeMarkdown,markdownToProse} from './markdown.js?v=25';
-import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=25';
-import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, derivedInputRequirements, evidenceRequirementKeys, productDependencies, requiredProductIds} from './catalog.js?v=25';
+import {groupCourses} from './course-view.js?v=27';
+import {optionalInformation} from './requirements.js?v=27';
+import {programmeDetails,programmeYears,programmeSource} from './programme.js?v=27';
+import {normalizeMarkdown,markdownToProse,formatProductMarkdown} from './markdown.js?v=27';
+import {safeSourceUrl,onlineRecord,sourceStatus,needsOnlineRead,needsSourceSearch,discoveryRecord,discoverySignature,hasDiscoveredContent,onlineContentAvailable} from './sources.js?v=27';
+import {sectors, phases, catalog, productName, phaseName, requirementName, productRequirements, sourceRequirements, productLocation, inputRequirements, derivedInputRequirements, evidenceRequirementKeys, productDependencies, requiredProductIds} from './catalog.js?v=27';
 export const STORAGE_KEY='crcplnnr.projects.v4';
 const clean=x=>typeof x==='string'?x.trim():'';
 export const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -677,7 +677,7 @@ export function migrateProductInputs(project){
  return next;
 }
 export function productMarkdown(project,phase,item,result){
- const text=markdownToProse(result).trim();
+ const text=formatProductMarkdown(result).trim();
  const title=productName(item,project.sector);
  // Markdown export is the publishable product. Fields, sources and warnings are kept in JSON.
  return (text.startsWith('# ')?text:'# '+title+(text?'\n\n'+text:''))+'\n';
@@ -686,7 +686,7 @@ export function savePhaseProduct(project,phase,itemId,result){
  const item=catalog[phase]?.find(x=>x.id===itemId);
  if(!item)throw Error('Onbekend product.');
  const old=getPhaseProduct(project,phase,itemId);
- result=markdownToProse(result);
+ result=formatProductMarkdown(result);
  const title=productName(item,project.sector);
  const markdown=productMarkdown(project,phase,item,String(result));
  if(old?.title===title&&old?.result===String(result)&&old?.markdown===markdown)return project;
@@ -698,7 +698,7 @@ export function refreshPhaseProducts(project){
   const item=catalog[prod.phase]?.find(x=>x.id===prod.catalogId);
   if(!item||typeof prod.result!=='string')return prod;
   const title=productName(item,project.sector);
-  let result=markdownToProse(prod.result);
+  let result=formatProductMarkdown(prod.result);
   if(prod.phase==='instelling'&&['visie','missie'].includes(prod.catalogId)){
    const old=prod.catalogId==='visie'?'Visie':'Missie';
    result=result.replace(new RegExp('^(# '+old+'|## (?:Onderbouwing|Referenties) '+old+')(?=\\s*$)','gm'),heading=>heading.slice(0,-old.length)+title);

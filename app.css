@@ -362,3 +362,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;bac
 .product-work-section .saved-product:first-child,.product-work-section .generated-product:first-child{border-top:0;margin-top:0;padding-top:0}
 .result-editor{margin:12px 0}
 @media(max-width:480px){.product-section-header{flex-wrap:wrap;padding:8px 10px}.product-section-toggle{flex:1 1 100%;min-height:40px}.product-section-actions{width:100%;margin:0 0 3px}.product-section-actions .btn{flex:1}.product-action-section>.section-body{padding:12px}}
+
+/* Readable document blocks: distinct fields and space between sections. */
+.product-result .fold-tree{gap:16px}
+.product-result .fold-body{gap:12px}
+.formatted-result p:has(>strong:first-child){margin-bottom:.75em}
+.formatted-result p:has(>strong:first-child):last-child{margin-bottom:0}

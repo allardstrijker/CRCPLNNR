@@ -137,3 +137,7 @@ Opgeslagen en gegenereerde producten tonen herkenbare cursusblokken in deze hië
 ## Productsecties (0.21.0)
 
 Elk product heeft dezelfde drie standaard ingeklapte secties: Bronnen voor het product, Prompt voor het product en Uitwerking. In de kop van de prompt staat Prompt uitvoeren, in de kop van de uitwerking staat Bewerken. Deze acties zijn onafhankelijk van het uitklappen van de sectie. De bronnen, volledige prompt, vervolgprompts en eerdere uitwerkingen blijven beschikbaar.
+
+## Leesbare productuitwerkingen (0.22.0)
+
+Elke productprompt vraagt om betekenisvolle, inhoudelijke koppen per onderdeel, met code indien van toepassing, en één afzonderlijke Markdown alinea per gegeven. Bestaande compacte uitwerkingen krijgen dezelfde indeling zonder opnieuw te genereren: velden worden gescheiden door lege regels, herkenbare gecodeerde onderdelen krijgen koppen op basis van hun eigen titel of doeltekst en herhaalde benoemde onderdelen worden afzonderlijke secties. Bestaande koppen, bronnen, codes en de inhoud van de velden blijven behouden. De opmaak is ook in het opgeslagen Markdown document beschikbaar.

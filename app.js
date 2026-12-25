@@ -1,15 +1,15 @@
-import {groupCourses,markdownTree,resultSections} from './course-view.js?v=25';
-import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=25';
-import {requirementGuidance} from './requirements.js?v=25';
-import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=25';
-import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=25';
-import {markdownToHtml,markdownToProse,normalizeMarkdown} from './markdown.js?v=25';
-import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=25';
-import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=25';
-import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=25';
-import {productGuidance} from './guidance.js?v=25';
-import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=25';
-import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,courseRecordMarkdown,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=25';
+import {groupCourses,markdownTree,resultSections} from './course-view.js?v=27';
+import {readProjectBackup,writeProjectBackup,newestSnapshot} from './project-storage.js?v=27';
+import {requirementGuidance} from './requirements.js?v=27';
+import {programmeOptions,requiresProgramme,programmeDetails,programmeYears,programmeSummary,programmeSource} from './programme.js?v=27';
+import {safeSourceUrl,onlineEligible,onlineRecord,sourceStatus,needsSourceRetrieval,discoveryRecord,hasDiscoveredContent,onlineContentAvailable,sourceTitleFromUrl} from './sources.js?v=27';
+import {markdownToHtml,markdownToProse,normalizeMarkdown,formatProductMarkdown} from './markdown.js?v=27';
+import {promptOverride,savePrompt,buildProductPrompt,SYSTEM_INSTRUCTION,composeProductResult,getFollowup,saveFollowup,getProductWarnings,saveProductWarnings} from './prompts.js?v=27';
+import {readGeminiSettings,saveGeminiSettings,removeGeminiKey,generateWithGemini,readOnlineSource,readDocumentFile,MAX_SOURCE_BYTES,MODELS} from './gemini.js?v=27';
+import {readSearchKey,saveSearchKey,retrieveSource} from './discovery.js?v=27';
+import {productGuidance} from './guidance.js?v=27';
+import {sectors,phases,catalog,phaseName,productName,requirementName,productLocation,productDependencies} from './catalog.js?v=27';
+import {STORAGE_KEY,readLibrary,persist,createProject,updateDetails,validateProject,needsDetails,projectTitle,projectMarkdown,sourceMarkdown,saveProduct,filename,uid,now,requirementValue,setRequirement,migrateProductInputs,savePhaseProduct,refreshPhaseProducts,saveSource,updateSourceOnline,updateSourceDiscovery,sourceSearchContext,sourceProducts,copyProjectSources,sourceEntryMarkdown,removeSource,editLegacyProduct,sourceEntries,availableProductSources,getProductSources,setProductSources,registerExport,exportContent,courseScoped,selectedCourse,phaseKey,getPhaseProduct,saveCourse,addCourses,readCourseProposal,adoptCourseProposal,selectCourse,courseOverview,courseRecordMarkdown,yearPlanMarkdown,migrateCourseScopes,productPreparation,productAvailable,productSourceKeys,getSourceRoles,assignSourceRole,chooseProductSource,saveSourceForProduct} from './model.js?v=27';
 const $=id=>document.getElementById(id);
 const main=$('main'), top=$('top-actions');
 let storage;try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Opslag niet beschikbaar')}};}
@@ -636,8 +636,8 @@ function productResult(markdown,id,title){
 }
 function updateFormatted(view,markdown){
  if(!String(markdown||'').trim()){view.replaceChildren(p('Nog geen resultaat.','helper'));return;}
- if(!view.dataset.resultTitle){view.innerHTML=markdownToHtml(markdownToProse(markdown));return;}
- const tree=markdownTree(markdownToProse(markdown)),registered=active?.courses||[];
+ if(!view.dataset.resultTitle){view.innerHTML=markdownToHtml(formatProductMarkdown(markdown,{headings:false}));return;}
+ const tree=markdownTree(formatProductMarkdown(markdown)),registered=active?.courses||[];
  const root=!tree.body.some(line=>line.trim())&&tree.children.length===1&&tree.children[0].title.toLowerCase()===view.dataset.resultTitle.toLowerCase()?tree.children[0]:tree;
  const nodes=[root.body.some(line=>line.trim())?foldNode('Producttekst',formattedResult(root.body.join('\n'))):null,...resultNodes(resultSections(root,registered),registered)].filter(Boolean);
  view.replaceChildren(nodes.length?foldTree(nodes,view.dataset.resultTitle):p('Nog geen resultaat.','helper'));
@@ -800,7 +800,7 @@ function draftResultPanel(item,scope){
  const existing=getPhaseProduct(active,phase,item.id)?.result||'';
  const view=productResult(generated.text,'generated-view-'+item.id,name);
  return el('section',{class:'generated-product'},h(3,item.id==='landelijk-opleidingsprofiel'?'Samenvatting '+name:'Gegenereerd '+name),view,
-  editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=markdownToProse(value),scope+':draftedit:'+item.id),
+  editResult('gegenereerd '+name,'draft-'+item.id,generated.text,view,value=>generated.text=formatProductMarkdown(value),scope+':draftedit:'+item.id),
   warningBox('Waarschuwingen '+name,[...generated.warnings,...(generated.partial?['De uitvoerlimiet is bereikt. Controleer of het product volledig is.']:[])]),
   actions(
    el('button',{class:'btn',type:'button',disabled:!!job,onclick:()=>{

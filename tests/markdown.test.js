@@ -38,3 +38,39 @@ test('saved and generated products and year plan use prose',()=>{
  project=saveCourse(project,{name:'Onderwijsontwikkeling',year:'1',period:'2',load:'5 EC',goals:'OD1',assessment:'Week 8'});
  const plan=yearPlanMarkdown(project);for(const v of ['Onderwijsontwikkeling','5 EC','OD1','Week 8'])assert.ok(plan.includes(v));assert.doesNotMatch(plan,/\| ---/);
 });
+
+import {formatProductMarkdown} from '../markdown.js';
+import {markdownTree, resultSections} from '../course-view.js';
+test('legacy compact national goals are repaired into meaningful headings and one paragraph per field',()=>{
+ const original='De TM-professional maakt accuraat en creatief gebruik van (nieuwe) informatietechnologie.';
+ const raw='# Landelijke doelen\n\n**Code:** LaD1 **Oorspronkelijke code:** Leeruitkomst 1 **Oorspronkelijke benaming:** Leeruitkomst (Digital skills) **Oorspronkelijke tekst:** '+original+' **Bron:** (LOTM, 2024, p. 19, 44) **Versie:** 2024 **Relevantie:** Digitale vaardigheden.\n\n**Code:** LaD2 **Oorspronkelijke benaming:** Leeruitkomst (Sustainable skills) **Oorspronkelijke tekst:** Tweede doel.\n\n## Referenties Landelijke doelen\n\nLOTM. (2024). *Profiel*.';
+ const formatted=formatProductMarkdown(raw);
+ assert.match(formatted,/## LaD1 Digital skills\n\n\*\*Code:\*\* LaD1\n\n\*\*Oorspronkelijke code:\*\* Leeruitkomst 1/);
+ assert.ok(formatted.includes('**Oorspronkelijke tekst:** '+original+'\n\n**Bron:** (LOTM, 2024, p. 19, 44)'));
+ assert.match(formatted,/\n\n## LaD2 Sustainable skills\n\n/);
+ assert.equal(formatProductMarkdown(formatted),formatted);
+ assert.match(markdownToHtml(formatted),/<p><strong>Code:<\/strong> LaD1<\/p><p><strong>Oorspronkelijke code:<\/strong>/);
+ const tree=markdownTree(formatted);
+ assert.deepEqual(resultSections(tree.children[0]).map(x=>x.title),['LaD1 Digital skills','LaD2 Sustainable skills','Referenties Landelijke doelen']);
+ let p=createProject('hbo','Toerisme',2026);
+ p=savePhaseProduct(p,'landelijk','landelijke-doelen',raw);
+ assert.equal(p.products[0].result,formatted);
+ assert.equal(refreshPhaseProducts(p).products[0].result,formatted);
+});
+test('all product types support repeated named fields, existing headings, and code-field variants',()=>{
+ const raw='# Beoordeling\n\n**Criterium**: Onderbouwen **Prestatie:** Met bronnen\n\n**Criterium:** Uitvoeren **Prestatie:** Zelfstandig';
+ const formatted=formatProductMarkdown(raw);
+ assert.match(formatted,/## Onderbouwen\n\n\*\*Criterium:\*\* Onderbouwen\n\n\*\*Prestatie:\*\* Met bronnen/);
+ assert.match(formatted,/## Uitvoeren\n\n/);
+ assert.equal(formatProductMarkdown(formatted),formatted);
+ const coded=formatProductMarkdown('# Doelen\n\n## LD1.1\n\n**Code:** LD1.1 **Doel:** Toepassen van kennis\n\n**Code:** LD1.2 **Doel:** Evalueren van bewijs');
+ assert.match(coded,/## LD1\.1 Toepassen van kennis/);
+ assert.match(coded,/## LD1\.2 Evalueren van bewijs/);
+ assert.equal(formatProductMarkdown(coded),coded);
+ assert.match(formatProductMarkdown('**OD1:** Ontwerpen van een oplossing'),/## OD1 Ontwerpen van een oplossing/);
+ assert.doesNotMatch(formatProductMarkdown('**Code:** LaD1 **Doel:** A',{headings:false}),/^#/m);
+});
+test('formatting preserves code fences, quotes, inline code and reference text',()=>{
+ const raw='Een normale zin met **nadruk:** een voorbeeld.\n\n```md\n**Code:** LaD1 **Doel:** Voorbeeld\n```\n\n> **Code:** LaD2 **Doel:** Citaat\n\nReferentie. (2026). *Titel*. https://example.org/';
+ assert.equal(formatProductMarkdown(raw),raw);
+});
